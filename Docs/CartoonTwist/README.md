@@ -201,7 +201,11 @@ and the phase advances at the solver's $\omega$.
 
 ## 7. Example: a diffuse rotating boson star
 
-See `Examples/RotatingBS_2D/README.md` for how to run it and for the results.
+See `Examples/RotatingBS_2D/README.md` for how to run it and for the results. In short: a
+diffuse $m=1$ mini star ($\omega=0.9$, $M=1.12$) stays stationary to $t=500$ with the twist terms
+(phase rate 0.89997–0.90001, drifts in $Q$ and $\max|\phi|$ converging at about 4th order,
+constraints $\sim10^{-8}$). With the twist dropped it collapses and bounces, and the momentum
+constraint is $10^4$ times worse.
 
 ## 8. Notes and limitations
 
