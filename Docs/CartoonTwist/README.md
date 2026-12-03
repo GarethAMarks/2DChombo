@@ -1,0 +1,215 @@
+# Twist-compatible cartoon method
+
+This branch (`twist`) extends 2DChombo's axisymmetric (cartoon) CCZ4 evolution so that it can
+evolve spacetimes **with twist**, in particular rotating boson stars with azimuthal number
+$m\ge 1$, whose scalar field is $\Phi\propto e^{i(m\varphi+\omega t)}$.
+
+Contents
+
+1. [The existing, twist-free cartoon method](#1-the-existing-twist-free-cartoon-method)
+2. [What rotation breaks](#2-what-rotation-breaks)
+3. [Generalised cartoon rules](#3-generalised-cartoon-rules)
+4. [Implementation](#4-implementation)
+5. [Verification](#5-verification)
+6. [Initial data from the rotating BS solver](#6-initial-data-from-the-rotating-bs-solver)
+7. [Example: a diffuse rotating boson star](#7-example-a-diffuse-rotating-boson-star)
+8. [Notes and limitations](#8-notes-and-limitations)
+
+---
+
+## 1. The existing, twist-free cartoon method
+
+Code: `Source/Cartoon/` (`CCZ4Cartoon`, `CCZ4CartoonGeometry`, `ConstraintsCartoon`, ...), used by
+`Examples/ScalarField_2D`.
+
+**Geometry of the grid.** The 2D grid is the half plane $z=0$, $y>0$ of 3D Cartesian
+coordinates, with $x$ the symmetry axis and $y$ the cylindrical radius (`coords.y` is the
+"cartoon coordinate", `dI = 1`). The suppressed direction $z$ is called $w$. Cells are
+cell-centred, so $y\ge \Delta x/2$ and the $1/y$ factors below are never evaluated on the axis.
+Across the axis a reflective boundary with per-variable parity is used.
+
+**Assumptions.** The method of Pretorius (2005) / Cook et al. (2016) ("modified cartoon") assumes
+two symmetries:
+
+* **axisymmetry**, the Lie derivative along $\xi=y\partial_z - z\partial_y$ vanishes, *and*
+* **reflection symmetry** $z\to -z$ (equivalently $\varphi\to-\varphi$): no rotation.
+
+With both, on the plane the components with one $z$ index vanish,
+$\gamma_{xz}=\gamma_{yz}=K_{xz}=K_{yz}=\beta^z=\tilde\Gamma^z=0$, and the only extra-dimensional
+component is $\gamma_{zz}=\gamma_{\varphi\varphi}/y^2$. The evolved set is therefore
+$\chi,\ \tilde h_{xx},\tilde h_{xy},\tilde h_{yy},\ \tilde h_{ww},\ K,\ \tilde A_{xx},\tilde A_{xy},
+\tilde A_{yy},\ \tilde A_{ww},\ \Theta,\ \tilde\Gamma^{x,y},\ \alpha,\ \beta^{x,y},\ B^{x,y}$ and the
+complex scalar $(\phi,\phi_{\rm Im},\Pi,\Pi_{\rm Im})$.
+
+**Extra-dimensional terms.** All $z$-derivatives are eliminated with the symmetry, e.g.
+$\partial_z\beta^z=\beta^y/y$, $\partial_z^2 f=\partial_y f/y$ for scalars, and
+$\Gamma^i{}_{ww}$, $R_{ww}$ written with $1/y$, $1/y^2$ "regularisation" terms (`chris_ww`,
+`reg_03`, `reg_04`, `reg_08`, `reg_09`, `reg12`, `divshift`, `divshift_w` in
+`CCZ4Cartoon.impl.hpp` and `CCZ4CartoonGeometry.hpp`), written for a general number
+`nS = GR_SPACEDIM - CH_SPACEDIM` of suppressed dimensions. The ww-equations are evolved
+separately (`rhs.hww`, `rhs.Aww`). The scalar field is assumed axisymmetric as well, i.e.
+$m=0$: its only cartoon term is $\gamma^{ww}\partial_z^2\phi = \chi\tilde h^{ww}\partial_y\phi/y$.
+
+**What the tests show about it** (Section 5, test 3): on data that obey the algebraic identities of
+CCZ4 ($\det\tilde h=1$, $\tilde h^{ij}\tilde A_{ij}=0$, $\tilde\Gamma^i=\tilde h^{jk}\tilde\Gamma^i{}_{jk}$),
+the existing code agrees with a genuine 3D CCZ4 evaluation to round-off in every equation. Two
+points are worth knowing:
+
+* The cartoon Ricci and $\tilde\Gamma^i$ equations use those identities implicitly. On data that
+  violate them (e.g. $\det\tilde h\ne1$ in the derivatives) they differ from the 3D equations by
+  terms of the size of the violation. This is harmless in practice because `TraceARemovalCartoon`
+  enforces them, but it means the old and new code agree only up to constraint violations
+  during an evolution.
+* The scalar-field Laplacian uses the *evolved* $\tilde\Gamma^i$, while GRChombo's 3D
+  `ComplexScalarField` uses $\tilde h^{jk}\tilde\Gamma^i{}_{jk}$ computed from the metric. They differ
+  by the $Z^i$ constraint only.
+
+## 2. What rotation breaks
+
+For a rotating star the metric has $g_{t\varphi}\neq0$, i.e. a shift $\beta^\varphi$: on the plane
+this is $\beta^z = y\,\beta^\varphi\ne0$. Then $K_{x\varphi},K_{\rho\varphi}\ne0$, i.e.
+$K_{xz},K_{yz}\neq0$, and during the evolution the Gamma-driver also generates $\tilde\Gamma^z$,
+$B^z$ and, in general, $\tilde h_{xz},\tilde h_{yz}$. The field
+$\Phi = e^{im\varphi}F(x,\rho)$ is **not** axisymmetric: $\partial_z\Phi = im\Phi/y\ne0$, so its
+momentum density has a $z$ component, $S_z \ne 0$, which sources $K_{xz},K_{yz}$ through the
+momentum constraint. None of these can be represented by the twist-free variables: setting them to
+zero (`zero_twist = true` in the example) violates the $z$ momentum constraint by
+$-8\pi S_z$ (Section 7).
+
+## 3. Generalised cartoon rules
+
+Keep axisymmetry, drop the reflection symmetry. Let $R(p)$ be the rotation by $p$ about $x$ and
+$G = R'(0) = \begin{pmatrix}0&0&0\\0&0&-1\\0&1&0\end{pmatrix}$. Every evolved object obeys
+
+| object | symmetry | generator $L$ acting on the values |
+|---|---|---|
+| scalar $s$ ($\chi,K,\Theta,\alpha$) | $s(RX)=s(X)$ | $Ls=0$ |
+| vector $V$ ($\beta^i,B^i,\tilde\Gamma^i$) | $V(RX)=RV(X)$ | $LV=GV=(0,-V^z,V^y)$ |
+| sym. tensor $T$ ($\tilde h_{ij},\tilde A_{ij}$) | $T(RX)=RT(X)R^{\rm T}$ | $LT=GT+TG^{\rm T}$ |
+| boson-star field $\Phi=\phi+i\phi_{\rm Im}$ (and $\Pi$) | $\Phi(RX)=e^{imp}\Phi(X)$ | $L\Phi=im\Phi$, i.e. $L(\phi,\phi_{\rm Im})=(-m\phi_{\rm Im},m\phi)$ |
+
+($\tilde\Gamma^i$ is not a tensor, but it transforms as a vector under the *linear* map $R$.)
+Writing a field off the plane as $F(x,\rho\cos p,\rho\sin p)=e^{pL}F(x,\rho,0)$ and using, at $z=0$,
+$\partial_z p = 1/y$, $\partial_z\rho=0$, $\partial_z^2\rho=1/y$, $\partial_z^2p=0$,
+$\partial_y\partial_z p=-1/y^2$, one gets for **any** of the objects above
+
+$$
+\partial_z F=\frac{LF}{y},\qquad
+\partial_x\partial_z F=\frac{L\,\partial_xF}{y},\qquad
+\partial_y\partial_z F=\frac{L\,\partial_yF}{y}-\frac{LF}{y^2},\qquad
+\partial_z^2F=\frac{L^2F}{y^2}+\frac{\partial_yF}{y},
+$$
+
+with only plane values and $x,y$ derivatives on the right. These are all the $z$-derivatives a
+second-order system needs. They are verified symbolically for completely generic fields in
+[`derivations/cartoon_rules.py`](derivations/cartoon_rules.py) (sympy builds the full 3D field
+from arbitrary functions of $(x,\rho)$, differentiates it and compares on $z=0$).
+
+**The twist corrections.** In components (from
+[`derivations/twist_terms_table.py`](derivations/twist_terms_table.py); $A_{ij}$ like $h_{ij}$,
+$\tilde\Gamma^i, B^i$ like $\beta^i$):
+
+| component | $\partial_z F$ | $\partial_z^2F$ | twist / $m$ correction to $\partial_z^2F$ |
+|---|---|---|---|
+| $h_{xx}$ | $0$ | $\partial_yh_{xx}/y$ | $0$ |
+| $h_{xy}$ | $-h_{xz}/y$ | $\partial_yh_{xy}/y-h_{xy}/y^2$ | $0$ |
+| $h_{xz}$ | $h_{xy}/y$ | $\partial_yh_{xz}/y-h_{xz}/y^2$ | all of it |
+| $h_{yy}$ | $-2h_{yz}/y$ | $\partial_yh_{yy}/y+2(h_{zz}-h_{yy})/y^2$ | $0$ |
+| $h_{yz}$ | $(h_{yy}-h_{zz})/y$ | $\partial_yh_{yz}/y-4h_{yz}/y^2$ | all of it |
+| $h_{zz}$ | $2h_{yz}/y$ | $\partial_yh_{zz}/y+2(h_{yy}-h_{zz})/y^2$ | $0$ |
+| $\beta^x$ | $0$ | $\partial_y\beta^x/y$ | $0$ |
+| $\beta^y$ | $-\beta^z/y$ | $\partial_y\beta^y/y-\beta^y/y^2$ | $0$ |
+| $\beta^z$ | $\beta^y/y$ | $\partial_y\beta^z/y-\beta^z/y^2$ | all of it |
+| $\phi$ | $-m\phi_{\rm Im}/y$ | $\partial_y\phi/y-m^2\phi/y^2$ | $-m^2\phi/y^2$ |
+| $\phi_{\rm Im}$ | $m\phi/y$ | $\partial_y\phi_{\rm Im}/y-m^2\phi_{\rm Im}/y^2$ | $-m^2\phi_{\rm Im}/y^2$ |
+
+Twist-free and with $m=0$, the first $z$-derivatives of the even components
+($h_{xx},h_{xy},h_{yy},h_{zz},\beta^{x,y},\phi$) vanish and only their second derivatives
+survive, which is what the original code implements. With twist, also the first derivatives
+$\partial_zh_{xy}=-h_{xz}/y$, $\partial_zh_{yy}=-2h_{yz}/y$, $\partial_z\beta^y=-\beta^z/y$,
+$\partial_z\phi=-m\phi_{\rm Im}/y$, ... are non-zero, and they enter every Christoffel symbol,
+$\partial_i\beta^i$, the advection $\beta^z\partial_z$, the stress tensor ($S_z$) and so on. The
+mixed derivatives $\partial_x\partial_z$, $\partial_y\partial_z$ (zero without twist) are needed
+as well, e.g. in $\tilde h^{xz}\partial_x\partial_z\alpha$-type terms of the Ricci tensor and
+$\tilde h^{jk}\partial_j\partial_k\beta^i$.
+
+**Regularity / parity across the axis.** The point $(x,-y,0)$ is $R(\pi)(x,y,0)$ with
+$R(\pi)=\mathrm{diag}(1,-1,-1)$, so $T_{ij}\to s_is_jT_{ij}$, $V^i\to s_iV^i$ with $s=(+,-,-)$, and
+$\Phi\to(-1)^m\Phi$. Hence $h_{xy},h_{xz}$ (and $A$) are odd, $h_{yz}$ is **even**; $\beta^y,\beta^z$
+odd; $\phi,\Pi$ odd for odd $m$, even for even $m$. These go into `vars_parity`.
+
+## 4. Implementation
+
+Rather than adding hand-derived twist terms to each equation of `CCZ4Cartoon`, the new code
+stores **all 3D Cartesian components on the plane** and evaluates the ordinary 3D equations, with
+the $z$-derivatives supplied by the rules above. This keeps every equation identical to 3D GRChombo
+and makes each piece testable on its own.
+
+| file (`Source/CartoonTwist/`) | content |
+|---|---|
+| `CCZ4CartoonTwistUserVariables.hpp` | 29 variables: `chi`, `h11 h12 h13 h22 h23 h33`, `K`, `A11..A33`, `Theta`, `Gamma1..3`, `lapse`, `shift1..3`, `B1..3`, `phi phi_Im Pi Pi_Im` (index 3 = $w=z$; this is exactly GRChombo's 3D layout) |
+| `CartoonTwistLift.hpp` | the generator $L$ on the whole variable array and the lift (values, $\partial_{x,y}$, $\partial^2_{xx,xy,yy}$) → full 3D first and second derivatives; $\beta^z\partial_z$ advection |
+| `CCZ4CartoonTwistCore.hpp` | point-wise 3D CCZ4 + moving-puncture gauge + complex scalar RHS and constraints, a 3D transcription of GRChombo's `CCZ4RHS`, `CCZ4Geometry::compute_ricci_Z`, `MovingPunctureGauge`, `MatterCCZ4RHS`, `ComplexScalarField`. Chombo-independent. |
+| `CCZ4CartoonTwist.hpp` | Chombo compute classes: `CCZ4CartoonTwist<potential_t>` (RHS), `GammaCartoonTwistCalculator`, `TraceARemovalTwist`, `ConstraintsCartoonTwist` |
+| `RotatingBSInitialData.hpp` | reader/interpolator for the rotating BS solver's `bs3d_cartesian.dat` and the initial-data compute class |
+
+Per cell: load the 29 variables, take the usual 4th-order $x,y$ derivatives (all variables),
+lift, evaluate the 3D RHS, add Kreiss–Oliger dissipation in $x,y$. The azimuthal number $m$ is a
+run-time parameter (`m_azimuthal`); $m=0$ with zero twist reproduces the old method.
+The original `Source/Cartoon` code is untouched.
+
+## 5. Verification
+
+`Tests/CartoonTwistTest/` (`build_tests.sh`, then `run_tests.sh`). Test data come from
+`make_test_data.py`: every variable is a genuinely 3D, axisymmetric, *twisting* field built from
+random smooth functions of $(x,\rho)$, evaluated in 100-digit arithmetic, so its exact plane
+values, in-plane derivatives and full 3D derivatives are known.
+
+| test | compares | result |
+|---|---|---|
+| `derivations/cartoon_rules.py` | the four rules vs differentiation of the full 3D field, for scalars, charged scalars, vectors, symmetric tensors (symbolic, generic) | exact |
+| 1. `test_lift` | full RHS (all 29 equations) and constraints from 2D data + rules vs the same 3D core fed the exact 3D derivatives; $m=0,1,2,3$, with twist, with and without consistent data | $\le 7\times10^{-15}$ relative |
+| 2. `test_grchombo3d` | the new 3D core vs **GRChombo's own 3D `CCZ4RHS::rhs_equation`** compiled with `CH_SPACEDIM = 3` (vacuum CCZ4 + gauge), both covariantZ4 settings | $\le 1.3\times10^{-14}$ |
+| 3. `test_old_cartoon` | new code with zero twist, $m=0$ vs the **original** `CCZ4Cartoon::rhs_equation` (including the scalar field) | $1.5\times10^{-15}$ |
+| example, $t=0$ | constraints of the interpolated rotating star, stationarity of the evolution | Section 7 |
+
+Test 2 checks the geometric transcription; the matter terms are checked by test 3 (against the
+existing 2D implementation) and by the stationary-star evolution (Section 7), which exercises
+$S_z$, $K_{xz}$, $K_{yz}$, $\beta^z$ and the $m$ terms together.
+
+## 6. Initial data from the rotating BS solver
+
+The solver ([rotating_bs_solver](https://github.com/garethamarks/rotating_bs_solver)) writes,
+with `output_cartesian_values = 1`, the file `bs3d_cartesian.dat`: lapse, shift, $\gamma_{ij}$,
+$K_{ij}$, $\Phi$, $\Pi$ in its Cartesian components ($z_s$ = rotation axis) on its $(r,\theta)$
+nodes in the half plane $\varphi_s=0$. `RotatingBSInitialData` reads it once, interpolates
+(bicubic Lagrange in $r,\theta$) to each cell and maps
+
+* coordinates: $(x,y,z)=(z_s,x_s,y_s)$, a cyclic relabelling, so the rotation angle and the
+  $e^{im\varphi}$ convention are the same;
+* field normalisation: the solver's action is $-\partial\bar\Phi\partial\Phi-U$ with
+  $\Pi_s=n^a\partial_a\Phi$; GRChombo's is $-\tfrac12|\partial\phi|^2-\tfrac12V$ with
+  $\Pi=-n^a\partial_a\phi$, so $\phi+i\phi_{\rm Im}=\sqrt2\,\Phi$, $\Pi+i\Pi_{\rm Im}=-\sqrt2\,\Pi_s$;
+* conformal variables: $\chi=\det\gamma^{-1/3}$, $\tilde h=\chi\gamma$, $K=\gamma^{ij}K_{ij}$,
+  $\tilde A_{ij}=\chi(K_{ij}-\tfrac13\gamma_{ij}K)$, $\Theta=B^i=0$, $\tilde\Gamma^i$ from
+  `GammaCartoonTwistCalculator`; the stationary lapse and shift are kept.
+
+The checks in Section 7 confirm the mapping: the evolved Noether charge equals the solver's $Q$
+and the phase advances at the solver's $\omega$.
+
+`Examples/RotatingBS_2D/make_initial_data.sh /path/to/rotating_bs_solver` regenerates the file.
+
+## 7. Example: a diffuse rotating boson star
+
+See `Examples/RotatingBS_2D/README.md` for how to run it and for the results.
+
+## 8. Notes and limitations
+
+* Cost: 29 instead of 22 variables and second derivatives of all of them; the example runs at a
+  few thousand $M$/hour on one core at the default (low) resolution.
+* The $1/y$, $1/y^2$ terms are as singular as in the original cartoon code; they are evaluated
+  only at cell centres $y\ge\Delta x/2$ and rely on the parity ghost cells for regularity.
+* The twist-compatible versions of the Weyl scalar / ADM-mass diagnostics of `Source/Cartoon` are
+  not written yet; the example reports constraints, Noether charge, $\max|\phi|$, $\min\chi$,
+  $\min\alpha$, $\max|\beta^z|$, $\max|A_{yz}|$ and the phase of the field.
+* $m$ must be an integer (the parity rule uses $(-1)^m$); Proca/Dirac matter is not included.

@@ -186,7 +186,7 @@ class TraceARemovalTwist
             A[ii[n]][jj[n]] = A[jj[n]][ii[n]] = current_cell.load_vars(Ac[n]);
         }
         const data_t deth = det_sym3(h);
-        const data_t factor = 1. / cbrt(deth);
+        const data_t factor = pow(deth, -1. / 3.);
         FOR3D2(i, j) h[i][j] *= factor;
         const auto h_UU = inverse_sym3(h);
         make_trace_free3(A, h, h_UU);
@@ -201,7 +201,9 @@ class TraceARemovalTwist
 /// Diagnostics: Hamiltonian and momentum constraints, rho, Noether charge
 /// density (with the 2 pi y sqrt(gamma) volume factor, so that a plain sum
 /// times dx^2 gives Q) and |phi|.  Writes to the diagnostic variables
-/// c_Ham, c_Mom1..3, c_rho, c_N, c_mod_phi.
+/// c_Ham, c_Mom1..3, c_rho, c_N, c_mod_phi (and, if
+/// CARTOONTWIST_PHASE_DIAGNOSTIC is defined, c_phiw_Re/Im = phi |phi| times
+/// the volume factor, whose sum gives the phase of the star).
 template <class potential_t, class deriv_t = FourthOrderDerivatives>
 class ConstraintsCartoonTwist
 {
@@ -242,6 +244,11 @@ class ConstraintsCartoonTwist
         current_cell.store_vars(em.rho, c_rho);
         current_cell.store_vars(N, c_N);
         current_cell.store_vars(mod_phi, c_mod_phi);
+#ifdef CARTOONTWIST_PHASE_DIAGNOSTIC
+        const data_t w = mod_phi * sqrt_gamma * 2. * M_PI * y;
+        current_cell.store_vars(vars.phi * w, c_phiw_Re);
+        current_cell.store_vars(vars.phi_Im * w, c_phiw_Im);
+#endif
     }
 
   protected:
