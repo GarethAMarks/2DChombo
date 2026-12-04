@@ -37,6 +37,14 @@ class SimulationParameters : public SimulationParametersBase
 
         // refinement: level l covers r < tag_radius / 2^l around the star
         pp.load("tag_radius", tag_radius, 0.25 * L);
+        // optional per-level radii (one per level 0..max_level-1): level l
+        // covers r < tag_radii[l]; overrides tag_radius (compact stars)
+        tag_radii.clear();
+        if (pp.contains("tag_radii"))
+        {
+            tag_radii.resize(max_level);
+            pp.load("tag_radii", tag_radii, max_level);
+        }
 
         // set the twist components to zero after every step (comparison
         // runs only: this is the twist-free approximation)
@@ -49,6 +57,7 @@ class SimulationParameters : public SimulationParametersBase
     double star_center_x;
     Potential::params_t potential_params;
     double tag_radius;
+    std::vector<double> tag_radii;
     bool zero_twist;
 };
 

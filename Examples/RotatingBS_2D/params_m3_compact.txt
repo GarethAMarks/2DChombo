@@ -1,0 +1,97 @@
+# Compact m = 3 rotating mini boson star near the extremal end of its family:
+# omega = 0.4616, M = 3.529, C = 0.48 (initial_data/rotating_mini_m3_compact.par,
+# single_model_phi_max = 0.073).  The star sits inside r < 2.3 in these
+# coordinates, chi ~ 0.012 and alpha ~ 0.075 at its centre.  8 levels,
+# finest dx = 1/32 (one core: ~1 hour per 50 time units).
+
+#################################################
+# Filesystem parameters
+verbosity = 0
+chk_prefix = RotBSChk_
+plot_prefix = RotBSPlt_
+# restart_file = RotBSChk_000100.2d.hdf5
+checkpoint_interval = 10
+plot_interval = 10
+num_plot_vars = 9
+plot_vars = chi lapse shift3 A23 phi phi_Im Ham Mom3 mod_phi
+hdf5_subpath = "hdf5"
+pout_subpath = "pout"
+data_subpath = "data"
+print_progress_only_to_rank_0 = 1
+
+#################################################
+# Initial data: bs3d_cartesian.dat from the rotating BS solver
+# (make_initial_data.sh writes it).
+rotating_bs_file = bs3d_cartesian.dat
+m_azimuthal = 3
+G_Newton = 1.0
+# star_center_x = 128   # default: centre of the x range
+
+# Potential: mini boson star, mu = 1
+scalar_mass = 1.0
+phi4_coeff = 0.0
+solitonic = false
+
+#################################################
+# Grid: x = symmetry axis, y = cylindrical radius (y = 0 is the axis)
+N1 = 64
+N2 = 32
+L = 256
+max_level = 7
+# level l covers r < tag_radii[l] around the star (overrides tag_radius)
+tag_radii = 128 64 32 16 8 4 3
+regrid_interval = 0 0 0 0 0 0 0 0
+regrid_threshold = 0.5
+max_box_size = 32
+min_box_size = 8
+block_factor = 8
+grid_buffer_size = 8
+tag_buffer_size = 0
+
+#################################################
+# Boundary conditions: 0 = static, 1 = sommerfeld, 2 = reflective
+isPeriodic = 0 0
+hi_boundary = 1 1
+lo_boundary = 1 2
+
+# parity across the axis y -> -y (= rotation by pi about x):
+# T_ij -> s_i s_j T_ij, V^i -> s_i V^i with s = (+,-,-); Phi -> (-1)^m Phi
+# (0 even, 1 odd x, 2 odd y, 4 odd xy; the x parity is unused here)
+vars_parity            = 0                  # chi
+                         0 4 4 0 0 0        # h11 h12 h13 h22 h23 h33
+                         0                  # K
+                         0 4 4 0 0 0        # A11 A12 A13 A22 A23 A33
+                         0                  # Theta
+                         1 2 2              # Gamma1 Gamma2 Gamma3
+                         0                  # lapse
+                         1 2 2              # shift1 shift2 shift3
+                         1 2 2              # B1 B2 B3
+                         2 2 2 2            # phi phi_Im Pi Pi_Im (m odd: 2, m even: 0)
+vars_parity_diagnostic = 0 1 2 2 0 2 0 0 0  # Ham Mom1 Mom2 Mom3 rho N mod_phi phiw_Re phiw_Im
+
+num_nonzero_asymptotic_vars = 5
+nonzero_asymptotic_vars = chi h11 h22 h33 lapse
+nonzero_asymptotic_values = 1.0 1.0 1.0 1.0 1.0
+
+#################################################
+# Evolution
+dt_multiplier = 0.25
+stop_time = 100
+nan_check = 1
+
+lapse_advec_coeff = 1.0
+lapse_coeff = 2.0
+lapse_power = 1.0
+shift_advec_coeff = 0.0
+shift_Gamma_coeff = 0.75
+eta = 1.0
+
+formulation = 0
+kappa1 = 0.1
+kappa2 = 0.
+kappa3 = 1.
+covariantZ4 = 1
+sigma = 0.3
+
+# drop the twist components (twist-free approximation; comparison only)
+zero_twist = false

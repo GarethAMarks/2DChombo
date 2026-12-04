@@ -1,0 +1,16 @@
+# Diffuse rotating mini boson star, m = 2, omega = 0.9 (M = 1.6075, Q = 1.6588, J = 3.3176,
+# R99 = 20.3). ~1 min.  Run in the evolution directory:  rotating_bs_solver rotating_mini_m2_w090.par
+sequence_mode = rotating
+potential = mini
+matter = scalar
+m_azimuthal = 2
+Nr = 200
+Ntheta = 41
+radial_grid = adaptive
+kappa_target = 25.132741228718345
+omega_target = 0.9
+rot_seed_amp = 0.02
+rot_seed_width = 8
+continuation_mode = omega
+delta_omega = 0
+output_cartesian_values = 1

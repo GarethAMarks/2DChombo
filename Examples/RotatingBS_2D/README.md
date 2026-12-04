@@ -22,8 +22,13 @@ the phase of the field.
 
 Parameters specific to this example: `rotating_bs_file`, `m_azimuthal` (must match the file; it
 also sets the parity of $\phi,\Pi$ across the axis in `vars_parity`: odd for odd $m$),
-`star_center_x`, `tag_radius` (level $l$ covers $r<$ `tag_radius`$/2^l$), and `zero_twist`
-(drops the twist components; for comparisons only).
+`star_center_x`, `tag_radius` (level $l$ covers $r<$ `tag_radius`$/2^l$), `tag_radii` (one
+radius per level, overriding `tag_radius`, for compact stars), and `zero_twist` (drops the twist
+components; for comparisons only).
+
+Parameter files: `params.txt` ($m=1$, $\omega=0.9$), `params_m2.txt` ($m=2$, $\omega=0.9$),
+`params_m3_compact.txt` ($m=3$, $\omega=0.462$, near the extremal end). Solver inputs for the
+$m=2$ and $m=3$ models are in `initial_data/`.
 
 ## Results: diffuse $m=1$ mini boson star
 
@@ -46,3 +51,63 @@ Grid: $L=256$ ($x\in[0,256]$, $y\in[0,128]$), 4 levels, star on the axis at $x=1
   momentum constraint along $\varphi$ is violated by $-8\pi S_z$ ($\|\mathcal M\|_2$ is
   $10^4$ times larger from $t=0$). The star is then out of equilibrium: it contracts and bounces
   ($\max|\phi|$ 0.023 → 0.040, $\min\chi$ 0.70 → 0.57, period ≈ 330).
+
+## Results: diffuse $m=2$ mini boson star
+
+Model: $\omega=0.9$, $M=1.608$, $Q=1.659$, $J=3.318$, $R_{99}=20.3$ (solver 200×41). Same grid as
+$m=1$ (`params_m2.txt`).
+
+| run | finest $\Delta x$ | $\omega$ (phase fit, $t>50$) | $\Delta Q/Q$ at $t=500$ | spread of $\max|\phi|$ |
+|---|---|---|---|---|
+| with twist | 0.5 | 0.89995 | $-2.3\times10^{-4}$ | $4\times10^{-4}$ |
+| with twist | 0.25 | 0.89993 | $-9\times10^{-6}$ | $6\times10^{-5}$ |
+| twist dropped | 0.5 | – | contracts, then collapses at $t\approx250$ | |
+
+![m=2](results/rotating_bs_m2_evolution.png)
+
+The $Q$ drift falls by 26 when $\Delta x$ is halved. Without the twist the star contracts
+steadily and collapses at $t\approx250$: all the charge disappears within $\Delta t\approx20$ and the
+lapse falls to 0.19 (the black hole is too small for this grid and has dissolved again by $t=300$). The small step in the frequency at $t\approx100$
+is the same at both resolutions: the initial gauge pulse coming back from the outer boundary.
+
+## Results: $m=3$ stars toward the extremal end of the family
+
+The $m=3$ mini family has no mass maximum: $M$ rises monotonically to the extremal-Kerr limit
+$2\omega M/m\to1$, $J/M^2\to1$ (solver ends at $\omega=0.4192$, $M=3.579$). Models (solver
+600×31, `initial_data/rotating_mini_m3_compact.par` with `single_model_phi_max`):
+
+| model | $\omega$ | $M$ | $C$ | $2\omega M/m-1$ | star inside $r<$ | centre $\chi$, $\alpha$ | finest $\Delta x$ (low / med) | levels | $t_{\rm end}$ (low / med) |
+|---|---|---|---|---|---|---|---|---|---|
+| A | 0.7011 | 3.053 | 0.26 | 0.43 | 12 | 0.30, 0.50 | 1/4, 1/8 | 5, 6 | 300 / 300 |
+| B | 0.5501 | 3.386 | 0.40 | 0.24 | 5.7 | 0.083, 0.23 | 1/8, 1/16 | 6, 7 | 200 / 200 |
+| C | 0.4616 | 3.529 | 0.48 | 0.086 | 2.3 | 0.012, 0.075 | 1/32, 1/64 | 8, 9 | 100 / 50 |
+| D | 0.4287 | 3.571 | 0.49 | 0.021 | 0.68 | 7.6e-4, 0.017 | 1/128, 1/256 | 10, 11 | 40 / 20 |
+| end | 0.4192 | 3.579 | 0.49 | 3.4e-4 | 0.01 | ~1e-7, 3e-4 | not evolved | | |
+
+("star inside $r<$": $|\Phi|$ above 1% of its maximum, in the solver's quasi-isotropic coordinate.)
+
+| model | $\dot Q/Q$ low | $\dot Q/Q$ med | ratio | $\omega$ error med | $\max|\phi|$ spread med | $\|\mathcal H\|_2$ med |
+|---|---|---|---|---|---|---|
+| A | $-4.8\times10^{-6}$ | $-1.6\times10^{-7}$ | 31 | $-1.3\times10^{-4}$ | $2\times10^{-4}$ | $2\times10^{-7}$ |
+| B | $-6.2\times10^{-5}$ | $-1.9\times10^{-6}$ | 32 | $-1.6\times10^{-5}$ | $4\times10^{-4}$ | $4\times10^{-7}$ |
+| C | $-6.6\times10^{-5}$ | $-2.2\times10^{-6}$ | 30 | $1.6\times10^{-5}$ | $8\times10^{-5}$ | $8\times10^{-7}$ |
+| D | $-3.2\times10^{-4}$ | $-1.4\times10^{-5}$ | 23 | $2.9\times10^{-5}$ | $1.4\times10^{-3}$ | $5\times10^{-6}$ |
+
+![m=3 resolution study](results/rotating_bs_m3_extremal_resolution.png)
+
+* All four stars, up to $2\omega M/m-1=0.02$, evolve stably and converge: the charge loss falls by
+  23–32 when $\Delta x$ is halved (the 5th-order Kreiss–Oliger dissipation gives 32), the
+  oscillation frequency matches the solver to $\lesssim10^{-4}$, and the medium runs hold
+  $\max|\phi|$ and $\min\chi$ to $10^{-3}$ or better. The low-resolution run of B shows what
+  under-resolution looks like: a growing Hamiltonian constraint and a slow contraction that
+  disappear at the next resolution.
+* The cost is set by the star shrinking in these coordinates. Toward the extremal end the star
+  falls into a throat ($\chi$ and $\alpha$ at the centre go to zero), so the finest $\Delta x$
+  must follow the star's coordinate size: 1/8 at A, 1/256 at D, and about $10^{-4}$ for the last
+  solver model, which is out of reach here. Wall time on one core: A ~25 min (low) / 2.7 h (med)
+  for $t=300$; D ~4 h for $t=40$ (low) and ~7 h on 2 threads for $t=20$ (med).
+* D was evolved for only 1.4 oscillation periods at medium resolution (2.7 at low), and its
+  central lapse is 0.017, so a slow instability there would not have shown up yet.
+* Without the twist the $m=3$ star A collapses to a black hole by $t\approx50$ (the charge is
+  gone by $t=60$; $\min\chi$ stays at 0.002 and the lapse at 0.015 afterwards):
+  `results/rotating_bs_m3_w0701_evolution.png`.

@@ -207,6 +207,13 @@ diffuse $m=1$ mini star ($\omega=0.9$, $M=1.12$) stays stationary to $t=500$ wit
 constraints $\sim10^{-8}$). With the twist dropped it collapses and bounces, and the momentum
 constraint is $10^4$ times worse.
 
+The same holds at larger $m$: an $m=2$ star ($\omega=0.9$) is stationary to $t=500$, and four
+$m=3$ stars from $C=0.26$ down to $2\omega M/m-1=0.02$ ($\omega=0.4287$, $C=0.49$, centre lapse
+0.017) evolve stably with the charge loss converging at 4th–5th order. Without the twist both
+the $m=2$ and $m=3$ stars collapse. Close to the extremal end the stars shrink into a throat in
+the solver's coordinates, so the finest grid spacing has to follow them (1/256 at $\omega=0.4287$);
+that cost, not the method, is what stops the tests short of the last solver model.
+
 ## 8. Notes and limitations
 
 * Cost: 29 instead of 22 variables and second derivatives of all of them; the example runs at a

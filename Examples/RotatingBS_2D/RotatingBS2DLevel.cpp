@@ -99,8 +99,12 @@ void RotatingBS2DLevel::computeTaggingCriterion(FArrayBox &tagging_criterion,
                                                 const FArrayBox &current_state,
                                                 const double a_maximum)
 {
-    BoxLoops::loop(RadiusTaggingCriterion(m_dx, m_level, m_p.tag_radius,
-                                          star_center()),
+    // level l covers r < tag_radius / 2^l, or r < tag_radii[l] if given
+    const double R0 =
+        (m_level < (int)m_p.tag_radii.size())
+            ? m_p.tag_radii[m_level] * pow(2., m_level)
+            : m_p.tag_radius;
+    BoxLoops::loop(RadiusTaggingCriterion(m_dx, m_level, R0, star_center()),
                    current_state, tagging_criterion);
 }
 

@@ -3,7 +3,7 @@
 Plot rotating_bs_diagnostics.dat of one or more runs.
 
 usage: plot_diagnostics.py OUT.png label1=run_dir1 [label2=run_dir2 ...]
-          [--omega 0.9] [--Q 1.152409519595]
+          [--omega 0.9] [--Q 1.152409519595] [--title TITLE]
 
 Panels: max|phi|, relative change of the Noether charge Q, L2 Hamiltonian and
 momentum constraints, min chi, and the oscillation frequency d(phase)/dt
@@ -16,14 +16,22 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600']  # fixed categorical order
-args = [a for a in sys.argv[1:] if not a.startswith('--')]
-opts = dict(zip(sys.argv[1::], sys.argv[2::]))
+argv = sys.argv[1:]
+opts, args = {}, []
+i = 0
+while i < len(argv):
+    if argv[i].startswith('--'):
+        opts[argv[i]] = argv[i + 1]
+        i += 2
+    else:
+        args.append(argv[i])
+        i += 1
 omega = float(opts.get('--omega', 0.9))
 Q0 = float(opts.get('--Q', 1.152409519595))
 out = args[0]
 runs = []
 for a in args[1:]:
-    if '=' in a and not a.replace('.', '').replace('-', '').isdigit():
+    if '=' in a:
         label, d = a.rsplit('=', 1)
         runs.append((label, np.loadtxt(f'{d}/rotating_bs_diagnostics.dat')))
 
@@ -46,7 +54,7 @@ for (label, d), c in zip(runs, COLORS):
         tf.append(t[i + w // 2])
         om.append(p[0])
     ax[5].plot(tf, om, **kw)
-ax[5].axhline(omega, color='#666666', lw=1, ls='--', label=f'solver $\\omega$ = {omega}')
+ax[5].axhline(omega, color='#666666', lw=1, ls='--', label=f'solver $\\omega$ = {omega:.4g}')
 titles = ['max $|\\phi|$', '$Q/Q_{\\rm solver}-1$', '$\\|\\mathcal{H}\\|_2$',
           '$\\|\\mathcal{M}\\|_2$', 'min $\\chi$', 'oscillation frequency $d(\\arg\\phi)/dt$']
 for a, ti in zip(ax, titles):
@@ -57,6 +65,6 @@ for a, ti in zip(ax, titles):
         a.spines[s].set_visible(False)
 ax[0].legend(frameon=False, fontsize=9)
 ax[5].legend(frameon=False, fontsize=9)
-fig.suptitle('Rotating mini boson star, m = 1, $\\omega$ = 0.9: axisymmetric CCZ4 evolution', fontsize=12)
+fig.suptitle(opts.get('--title', 'Rotating mini boson star, m = 1, $\\omega$ = 0.9: axisymmetric CCZ4 evolution'), fontsize=12)
 fig.savefig(out, dpi=150)
 print('wrote', out)
