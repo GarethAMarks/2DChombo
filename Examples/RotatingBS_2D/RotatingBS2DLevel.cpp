@@ -54,7 +54,7 @@ void RotatingBS2DLevel::initialData()
     if (m_p.kerr_test)
     {
         KerrTwistInitialData id(m_p.kerr_mass, m_p.kerr_spin, m_dx,
-                                star_center());
+                                star_center(), m_p.kerr_twist_eps);
         BoxLoops::loop(make_compute_pack(SetValue(0.), id), m_state_new,
                        m_state_new, INCLUDE_GHOST_CELLS, disable_simd());
         if (m_p.phi_amplitude_factor != 1.)
@@ -125,7 +125,11 @@ void RotatingBS2DLevel::computeTaggingCriterion(FArrayBox &tagging_criterion,
         (m_level < (int)m_p.tag_radii.size())
             ? m_p.tag_radii[m_level] * pow(2., m_level)
             : m_p.tag_radius;
-    BoxLoops::loop(RadiusTaggingCriterion(m_dx, m_level, R0, star_center()),
+    // levels >= tag_chi_from_level only where chi < tag_chi_max
+    const double chi_max =
+        (m_level >= m_p.tag_chi_from_level) ? m_p.tag_chi_max : 1e30;
+    BoxLoops::loop(RadiusTaggingCriterion(m_dx, m_level, R0, star_center(),
+                                          chi_max),
                    current_state, tagging_criterion);
 }
 

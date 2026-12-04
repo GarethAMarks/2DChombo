@@ -17,6 +17,11 @@
 // plane z = 0 the point is (X, Y, Z) = (y, 0, x - x_c), at Kerr phi = 0.
 // Lapse: pre-collapsed chi^(1/2); shift: the Kerr shift; Gamma^i must be set
 // afterwards (GammaCartoonTwistCalculator); scalar field zero.
+//
+// a_twist_eps != 0 relabels the azimuth, phi -> phi - eps Z (a spatial
+// diffeomorphism that keeps the slice): the metric gains g_r phi, g_theta phi
+// (so the cartoon gamma_xz, gamma_yz are nonzero) while every horizon
+// quantity stays the same.  Tests the metric-twist terms of the finder.
 
 #include "Cell.hpp"
 #include "Coordinates.hpp"
@@ -28,8 +33,10 @@ class KerrTwistInitialData
 {
   public:
     KerrTwistInitialData(double a_mass, double a_spin, double a_dx,
-                         const std::array<double, CH_SPACEDIM> &a_center)
-        : m_M(a_mass), m_a(a_spin), m_dx(a_dx), m_center(a_center)
+                         const std::array<double, CH_SPACEDIM> &a_center,
+                         double a_twist_eps = 0.)
+        : m_M(a_mass), m_a(a_spin), m_dx(a_dx), m_center(a_center),
+          m_eps(a_twist_eps)
     {
     }
 
@@ -66,6 +73,32 @@ class KerrTwistInitialData
                               sth2 / (Sigma * std::sqrt(AA * Sigma)) *
                               (r - 0.25 * rp) * std::sqrt(rBL / r - rm / r);
         const double beta_phi = -2. * M * a * rBL / AA;
+
+        // phi = phi' + eps r cos(theta): T' = Lam^T T Lam,
+        // Lam = d(r, theta, phi) / d(r, theta, phi'); beta^phi' = beta^phi
+        if (m_eps != 0.)
+        {
+            const double Lam[3][3] = {
+                {1., 0., 0.}, {0., 1., 0.}, {m_eps * cth, -m_eps * r * sth, 1.}};
+            double g2[3][3], K2[3][3];
+            for (int p = 0; p < 3; ++p)
+                for (int q = 0; q < 3; ++q)
+                {
+                    g2[p][q] = K2[p][q] = 0.;
+                    for (int c = 0; c < 3; ++c)
+                        for (int d = 0; d < 3; ++d)
+                        {
+                            g2[p][q] += Lam[c][p] * Lam[d][q] * gs[c][d];
+                            K2[p][q] += Lam[c][p] * Lam[d][q] * Ks[c][d];
+                        }
+                }
+            for (int p = 0; p < 3; ++p)
+                for (int q = 0; q < 3; ++q)
+                {
+                    gs[p][q] = g2[p][q];
+                    Ks[p][q] = K2[p][q];
+                }
+        }
 
         // d(r, theta, phi) / d(X, Y, Z) at phi = 0
         const double J[3][3] = {{sth, 0., cth},
@@ -135,7 +168,7 @@ class KerrTwistInitialData
     }
 
   protected:
-    const double m_M, m_a, m_dx;
+    const double m_M, m_a, m_dx, m_eps;
     const std::array<double, CH_SPACEDIM> m_center;
 };
 

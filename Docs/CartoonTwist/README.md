@@ -152,11 +152,47 @@ and makes each piece testable on its own.
 | `CCZ4CartoonTwistCore.hpp` | point-wise 3D CCZ4 + moving-puncture gauge + complex scalar RHS and constraints, a 3D transcription of GRChombo's `CCZ4RHS`, `CCZ4Geometry::compute_ricci_Z`, `MovingPunctureGauge`, `MatterCCZ4RHS`, `ComplexScalarField`. Chombo-independent. |
 | `CCZ4CartoonTwist.hpp` | Chombo compute classes: `CCZ4CartoonTwist<potential_t>` (RHS), `GammaCartoonTwistCalculator`, `TraceARemovalTwist`, `ConstraintsCartoonTwist` |
 | `RotatingBSInitialData.hpp` | reader/interpolator for the rotating BS solver's `bs3d_cartesian.dat` and the initial-data compute class |
+| `AHFunctionTwist.hpp` | expansion function for the apparent horizon finder (section 4.1) |
+| `KerrTwistInitialData.hpp` | quasi-isotropic Kerr with its spin along the axis (test data for the horizon finder) |
 
 Per cell: load the 29 variables, take the usual 4th-order $x,y$ derivatives (all variables),
 lift, evaluate the 3D RHS, add Kreiss–Oliger dissipation in $x,y$. The azimuthal number $m$ is a
 run-time parameter (`m_azimuthal`); $m=0$ with zero twist reproduces the old method.
 The original `Source/Cartoon` code is untouched.
+
+### 4.1 Apparent horizons
+
+The 2D finder (`Source/ApparentHorizonFinder`, GRChombo's, with PETSc) solves for a curve
+$r=F(\theta)$ in the $(x,y)$ half plane; the horizon is its surface of revolution. Its level
+function $\mathcal L(x,\rho)=r-F(\theta)$ is a scalar, so on the plane $\partial_z\mathcal L=
+\partial_{xz}\mathcal L=\partial_{yz}\mathcal L=0$ and $\partial_{zz}\mathcal L=\partial_y\mathcal L/y$,
+while the metric's $z$-derivatives come from the same rule as the evolution,
+$\partial_z\gamma_{ij}=(L\gamma)_{ij}/y$. `ExpansionFunctionTwist` then evaluates
+$\Theta=(\gamma^{ab}-s^as^b)D_aD_b\mathcal L/|D\mathcal L|-K+s^as^bK_{ab}$ with full 3D tensors, so
+$\gamma_{xz},\gamma_{yz},K_{xz},K_{yz}$ (the twist) enter exactly. The area element of the surface
+of revolution includes the cross term: with $t^a$ the curve's tangent and
+$\varphi^a=(0,0,y)$, $dA=\sqrt{q_{uu}q_{\varphi\varphi}-q_{u\varphi}^2}\,du\,d\varphi$ with
+$q_{u\varphi}=y\,\gamma_{az}t^a$. The horizon angular momentum is
+$J=\frac1{8\pi}\oint\varphi^as^bK_{ab}\,dA$ (the 3D finder's formula), the mass the
+Christodoulou mass $M^2=M_{\rm irr}^2+J^2/(4M_{\rm irr}^2)$, $M_{\rm irr}=\sqrt{A/16\pi}$, and a second
+spin estimate comes from the area and the equator length (the longest rotation orbit). For the
+2D cartoon with this function the stats file `stats_AH1.dat` gains the columns irreducible mass,
+J (axis), dimensionless spin and dimensionless spin (equator); the existing twist-free cartoon
+`ExpansionFunction` is unchanged.
+
+Test (`Examples/RotatingBS_2D/params_kerr_ah_test.txt`, finest $\Delta x=1/32$, 41 points):
+
+| $a/M$ | area (exact) | $M$ | $J$ | spin from equator |
+|---|---|---|---|---|
+| 0 | 50.26549 (50.26548) | 1.0000001 | 0 | 0.001 |
+| 0.7 | 43.08109 (43.08111) | 0.9999989 | 0.699995 | 0.699995 |
+| 0.95 | 32.98033 (32.98044) | 0.9999945 | 0.949986 | 0.949980 |
+
+With $\varphi\to\varphi-\epsilon x$ ($\epsilon=0.5, 2$; nonzero $\gamma_{xz},\gamma_{yz}$) the $a=0.7$
+results are unchanged to $10^{-6}$. Evolving $a=0.7$ to $t=60$ keeps $M$ to $5\times10^{-4}$ and $J$
+to $2\times10^{-3}$ while the horizon grows to its trumpet size ($r\approx0.8$). Applied to the
+collapse of an unstable $m=1$ star, the outer horizon has the star's $M$ and $J$ to $10^{-3}$
+(`Examples/RotatingBS_2D/README.md`).
 
 ## 5. Verification
 

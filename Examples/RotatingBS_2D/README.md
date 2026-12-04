@@ -26,8 +26,18 @@ also sets the parity of $\phi,\Pi$ across the axis in `vars_parity`: odd for odd
 radius per level, overriding `tag_radius`, for compact stars), and `zero_twist` (drops the twist
 components; for comparisons only).
 
+Apparent horizons: `make all AHFINDER=TRUE` builds with GRChombo's horizon finder (needs PETSc;
+`PETSC_DIR` defaults to Ubuntu's `petsc-dev`), using the twist-compatible expansion
+(`Source/CartoonTwist/AHFunctionTwist.hpp`). Set `AH_activate = 1`, `AH_initial_guess`, and for a
+collapse `AH_outer_start_time`/`AH_outer_initial_guess` (a second search for the outer horizon,
+written to `data/stats_AH2.dat`). `kerr_test = true` (with `kerr_mass`, `kerr_spin`) replaces the
+star by a Kerr black hole along the axis (`params_kerr_ah_test.txt`). `tag_chi_from_level`,
+`tag_chi_max` limit the finer levels to $\chi<$ `tag_chi_max` (with regridding);
+`phi_amplitude_factor` scales $\phi,\Pi$ of the initial data.
+
 Parameter files: `params.txt` ($m=1$, $\omega=0.9$), `params_m2.txt` ($m=2$, $\omega=0.9$),
-`params_m3_compact.txt` ($m=3$, $\omega=0.462$, near the extremal end). Solver inputs for the
+`params_m3_compact.txt` ($m=3$, $\omega=0.462$, near the extremal end), `params_m1_collapse.txt`
+(unstable $m=1$ star collapsing to a black hole, horizon finder on). Solver inputs for the
 $m=2$ and $m=3$ models are in `initial_data/`.
 
 ## Results: diffuse $m=1$ mini boson star
@@ -111,3 +121,36 @@ $2\omega M/m\to1$, $J/M^2\to1$ (solver ends at $\omega=0.4192$, $M=3.579$). Mode
 * Without the twist the $m=3$ star A collapses to a black hole by $t\approx50$ (the charge is
   gone by $t=60$; $\min\chi$ stays at 0.002 and the lapse at 0.015 afterwards):
   `results/rotating_bs_m3_w0701_evolution.png`.
+
+## Results: collapse of an unstable-branch $m=1$ star to a Kerr black hole
+
+Model (`initial_data/rotating_mini_m1_unstable.par`): $\omega=0.6895$, $M=1.2425$, $Q=J=1.2796$,
+$J/M^2=0.829$, past the mass maximum of the $m=1$ family ($M=1.315$ at $\omega=0.77$). Grid as for
+$m=1$ with 7 levels, finest $\Delta x=1/16$ (low) and 8 levels, $1/32$ (medium).
+
+* Unperturbed, the star does not collapse at low resolution: it migrates (expands; $\max|\phi|$
+  falls from 0.092 to 0.012 by $t=370$ with $Q$ conserved to $10^{-3}$).
+* With $\phi,\Pi$ scaled by 1.005 ($Q=J=1.2924$, $M\approx1.251$ from $dM=\omega\,dQ$) it
+  collapses: a horizon appears at $t\approx72$ and all the scalar charge is inside by $t\approx90$.
+* The outer horizon settles at $M=1.2510$, $|J|=1.2916$, $\chi=0.8253$ (medium; low:
+  1.2503, 1.2894, 0.8248), i.e. the black hole takes essentially all of the star's mass and angular
+  momentum ($J_{\rm BH}/J_\star=0.999$, $\chi$ equal to the star's $J/M^2$ to $10^{-3}$). The spin
+  from the equator length agrees to $10^{-3}$. The horizon is at $r\approx0.66$ (pole) to $0.80$
+  (equator), 10–25 cells across.
+* The sign of $J$ is negative in the cartoon frame: the solver's $\Phi\propto e^{i(\omega t+m\varphi)}$
+  rotates toward $-\varphi$, and the frame dragging of the star has the same sense (its $\beta^z>0$,
+  Kerr with $a>0$ has $\beta^z<0$).
+* The first horizon search, continued from its first solution, follows the inner marginally
+  trapped surface, which shrinks to the grid scale with area 36 instead of 61.5; hence the second,
+  outer search.
+* At low resolution the outer horizon mass drifts by $-1.3\%$ from $t=100$ to $t=400$; at medium
+  resolution it is constant to $10^{-4}$ from $t=100$ to $150$. Adding finer levels only where
+  $\chi<0.05$ (to resolve the inner region) made the horizon drift by up to 4% (regridding around
+  the puncture), so the fixed grids are the reliable ones.
+
+![collapse](results/rotating_bs_m1_collapse_ah.png)
+
+Horizon finder tests: Kerr ($M=1$) with $a=0, 0.7, 0.95$ at $t=0$ gives area, $M$, $J$ exact to
+$\sim10^{-5}$, also after relabelling $\varphi\to\varphi-\epsilon x$ (which makes
+$\gamma_{xz},\gamma_{yz}\neq0$; `kerr_twist_eps`); evolved to $t=60$, $a=0.7$ keeps $M$ to
+$5\times10^{-4}$ and $J$ to $2\times10^{-3}$.

@@ -28,6 +28,7 @@ class SimulationParameters : public SimulationParametersBase
         pp.load("kerr_test", kerr_test, false);
         pp.load("kerr_mass", kerr_mass, 1.0);
         pp.load("kerr_spin", kerr_spin, 0.0);
+        pp.load("kerr_twist_eps", kerr_twist_eps, 0.0);
         pp.load("rotating_bs_file", rotating_bs_file, std::string(""));
         pp.load("m_azimuthal", m_azimuthal, 0);
         // scale the scalar field (phi, Pi) of the initial data by this factor
@@ -52,6 +53,11 @@ class SimulationParameters : public SimulationParametersBase
             tag_radii.resize(max_level);
             pp.load("tag_radii", tag_radii, max_level);
         }
+        // levels l >= tag_chi_from_level are only refined where
+        // chi < tag_chi_max (e.g. around a forming black hole; set a nonzero
+        // regrid_interval for level tag_chi_from_level - 1)
+        pp.load("tag_chi_from_level", tag_chi_from_level, max_level + 1);
+        pp.load("tag_chi_max", tag_chi_max, 1e30);
 
         // set the twist components to zero after every step (comparison
         // runs only: this is the twist-free approximation)
@@ -60,12 +66,15 @@ class SimulationParameters : public SimulationParametersBase
 #ifdef USE_AHFINDER
         // initial guess (coordinate radius) for the apparent horizon
         pp.load("AH_initial_guess", AH_initial_guess, 1.0);
+        // optional second search for the outer horizon (see Main)
+        pp.load("AH_outer_start_time", AH_outer_start_time, -1.0);
+        pp.load("AH_outer_initial_guess", AH_outer_initial_guess, 1.0);
 #endif
     }
 
     double G_Newton;
     bool kerr_test;
-    double kerr_mass, kerr_spin;
+    double kerr_mass, kerr_spin, kerr_twist_eps;
     std::string rotating_bs_file;
     int m_azimuthal;
     double phi_amplitude_factor;
@@ -73,9 +82,11 @@ class SimulationParameters : public SimulationParametersBase
     Potential::params_t potential_params;
     double tag_radius;
     std::vector<double> tag_radii;
+    int tag_chi_from_level;
+    double tag_chi_max;
     bool zero_twist;
 #ifdef USE_AHFINDER
-    double AH_initial_guess;
+    double AH_initial_guess, AH_outer_start_time, AH_outer_initial_guess;
 #endif
 };
 

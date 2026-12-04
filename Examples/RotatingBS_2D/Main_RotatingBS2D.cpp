@@ -48,6 +48,17 @@ int runGRChombo(int argc, char *argv[])
         AHSurfaceGeometry sph({sim_params.star_center_x, 0.});
         bh_amr.m_ah_finder.add_ah(sph, sim_params.AH_initial_guess,
                                   sim_params.AH_params);
+        // A forming horizon splits into an inner and an outer marginally
+        // trapped surface; the first one, tracked from its first solution,
+        // can follow the shrinking inner one.  A second search started later
+        // from a larger guess locks onto the outer horizon (stats_AH2.dat).
+        if (sim_params.AH_outer_start_time >= 0.)
+        {
+            auto params_outer = sim_params.AH_params;
+            params_outer.start_time = sim_params.AH_outer_start_time;
+            bh_amr.m_ah_finder.add_ah(sph, sim_params.AH_outer_initial_guess,
+                                      params_outer);
+        }
     }
 #endif
 
