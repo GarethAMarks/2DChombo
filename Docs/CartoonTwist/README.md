@@ -194,6 +194,40 @@ to $2\times10^{-3}$ while the horizon grows to its trumpet size ($r\approx0.8$).
 collapse of an unstable $m=1$ star, the outer horizon has the star's $M$ and $J$ to $10^{-3}$
 (`Examples/RotatingBS_2D/README.md`).
 
+### 4.2 ADM mass and angular momentum
+
+`ADMQuantitiesTwist` stores the integrands of GRChombo's 3D ADM mass and of the ADM angular
+momentum about the axis,
+$$M=\frac{1}{16\pi}\oint \chi^{-3/2}\,s^l\gamma^{jk}(\partial_j\gamma_{lk}-\partial_l\gamma_{jk})\,dA,\qquad
+J=\frac{1}{8\pi}\oint s^i(K_{ij}-K\gamma_{ij})\,\phi^j\,dA,\quad \phi=(0,-z,y),$$
+with full 3D tensors on $z=0$ ($\partial_z\gamma_{ij}=(\mathcal L\gamma)_{ij}/y$). They are per unit
+flat area of a coordinate sphere, with no $2\pi y$ factor: `ADMQuantitiesExtraction` integrates them
+over $\theta$ and $\varphi$ at `extraction_radii` and extrapolates in $1/r$.
+
+**What was wrong with the old 2D ADM mass.** The original cartoon `ADMQuantities` integrand is
+right (it agrees with the twist one to all digits on Kerr), but `ScalarField_2D` multiplied it by
+$2\pi y$ and summed it over the *volume* with `AMRReductions::sum`, which is not the mass (for Kerr
+$M=1$ on a $128\times 64$ box it gives 100). It also stored it in diagnostic variable 0 (`c_Ham`).
+Now the integrand has no measure factor and the example integrates it over spheres
+(`extraction_radii_ADM`).
+
+| test (initial data) | $M_{\rm ADM}$ | expected | $J_{\rm ADM}$ | expected |
+|---|---|---|---|---|
+| Kerr $a=0.7$, unit test (`Tests/CartoonTwistTest`) | 0.99965 | 1 | 0.69956 | 0.7 |
+| Kerr $a=0.7$, `params_adm_kerr_test.txt` | 0.99981 | 1 | 0.69995 | 0.7 |
+| $m=1$ diffuse star ($\omega=0.9$) | 1.11847 | 1.11860 | 1.15204 | 1.15241 |
+| $m=1$ unstable star ($\omega=0.6895$) | 1.24233 | 1.24248 | 1.28838 | 1.27955 |
+| `ScalarField_2D`, spherical mini BS ($\phi_c=0.17$) | 0.71305 | 0.71305 (aspect) | | |
+
+Radii 150 and 200 (from 25 to 200), extrapolated in $1/r$; $J$ is negative in the cartoon frame for
+the solver's stars. The finite-radius values approach the limit as $\approx 1.5M^2/r$.
+The boson-star numbers needed one fix in `RotatingBSInitialData`: it now interpolates the solver's
+data in $u=r/(r+r_{\rm half})$ instead of $r$. The solver's radial nodes are compactified, with
+spacing 30 to 170 at $r\sim 100$ to $300$, and cubics in $r$ on those nodes gave the far-field
+derivatives errors of several per cent (the old mass at $r=200$ was 1.145 for the diffuse star and
+0.41 for the unstable one). Near the star the change is negligible: $Q$ changes by $10^{-7}$ and
+the initial $\|\mathcal H\|_2$ halves.
+
 ## 5. Verification
 
 `Tests/CartoonTwistTest/` (`build_tests.sh`, then `run_tests.sh`). Test data come from

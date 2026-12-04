@@ -40,6 +40,13 @@ Parameter files: `params.txt` ($m=1$, $\omega=0.9$), `params_m2.txt` ($m=2$, $\o
 (unstable $m=1$ star collapsing to a black hole, horizon finder on). Solver inputs for the
 $m=2$ and $m=3$ models are in `initial_data/`.
 
+ADM mass and angular momentum: set `activate_extraction = 1`, `extraction_center` (the star's
+centre on the axis), `extraction_radii` and `extraction_levels`, with `num_points_theta` around
+129 and `num_points_phi = 2`. The surface integrals and their extrapolation in $1/r$
+(`extraction_extrapolation_order = 2`, `extraction_extrapolation_radii`) go to
+`data/IntegralADMQuantities.dat`. `params_adm_kerr_test.txt` is the Kerr test (expect
+$M=1$, $J=0.7$); see `Docs/CartoonTwist/README.md` section 4.2.
+
 ## Results: diffuse $m=1$ mini boson star
 
 Model: $\mu=1$, $\omega=0.9$, $M=1.119$, $Q=J=1.152$, $R_{99}=15.3$, $C=0.07$ (solver 200×41).

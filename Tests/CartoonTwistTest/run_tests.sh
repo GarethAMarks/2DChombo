@@ -18,6 +18,21 @@ done
 echo "### 3. new code with zero twist, m = 0 vs the original cartoon CCZ4Cartoon (with matter)"
 ./test_old_cartoon data_m0_notwist_consistent.dat 0 > tmp_ref.txt && ./dump_new data_m0_notwist_consistent.dat 0.9 0 1 > tmp_new.txt
 echo -n "consistent twist-free data:"; python3 compare.py tmp_ref.txt tmp_new.txt 1e-12 | tail -1 || fail=1
-rm -f tmp_ref.txt tmp_new.txt
+echo "### 4. ADM mass and angular momentum of Kerr (M = 1, a = 0.7), extrapolated in 1/r"
+for t in test_adm_twist test_adm_old; do
+    ./$t 1 0.7 0.25 > tmp_adm.txt
+    python3 - tmp_adm.txt $t <<'PY' || fail=1
+import sys, numpy as np
+d = np.loadtxt(sys.argv[1]); r = d[:, 0]; x = 1. / r[-2:]
+ok = True
+for c, exact, name in ((1, 1.0, "M"), (2, 0.7, "J")):
+    if c >= d.shape[1]: continue
+    v = d[-2:, c]; inf = v[0] - (v[1] - v[0]) / (x[1] - x[0]) * x[0]
+    print("%s: %s_ADM(r -> inf) = %.5f (exact %.1f)" % (sys.argv[2], name, inf, exact))
+    ok &= abs(inf - exact) < 2e-3
+sys.exit(0 if ok else 1)
+PY
+done
+rm -f tmp_ref.txt tmp_new.txt tmp_adm.txt
 [ $fail == 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

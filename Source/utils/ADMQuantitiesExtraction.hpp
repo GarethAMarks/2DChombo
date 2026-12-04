@@ -57,13 +57,19 @@ class ADMQuantitiesExtraction : public SphericalExtraction
     ADMQuantitiesExtraction(spherical_extraction_params_t &a_params,
                             double a_dt, double a_time, bool a_first_step,
                             double a_restart_time, int a_c_Madm = -1,
-                            const Interval &a_c_Padm = Interval())
+                            const Interval &a_c_Padm = Interval(),
+                            int a_c_Jadm = -1)
         : SphericalExtraction(a_params, a_dt, a_time, a_first_step,
                               a_restart_time),
-          m_c_Madm(a_c_Madm), m_c_Jadm(-1), m_c_Padm(a_c_Padm)
+          m_c_Madm(a_c_Madm), m_c_Jadm(a_c_Jadm), m_c_Padm(a_c_Padm)
     {
+        // a_c_Jadm: angular momentum about the symmetry axis (twist cartoon,
+        // ADMQuantitiesTwist); the integrands are per unit flat area of the
+        // full sphere (no 2 pi y factor), integrated over theta and phi
         if (m_c_Madm >= 0)
             add_var(m_c_Madm, VariableType::diagnostic);
+        if (m_c_Jadm >= 0)
+            add_var(m_c_Jadm, VariableType::diagnostic);
         if (m_c_Padm.size() > 0)
         {
 #if CH_SPACEDIM == 3
@@ -85,9 +91,10 @@ class ADMQuantitiesExtraction : public SphericalExtraction
     ADMQuantitiesExtraction(spherical_extraction_params_t a_params, double a_dt,
                             double a_time, double a_restart_time,
                             int a_c_Madm = -1,
-                            const Interval &a_c_Padm = Interval())
+                            const Interval &a_c_Padm = Interval(),
+                            int a_c_Jadm = -1)
         : ADMQuantitiesExtraction(a_params, a_dt, a_time, (a_dt == a_time),
-                                  a_restart_time, a_c_Madm, a_c_Padm)
+                                  a_restart_time, a_c_Madm, a_c_Padm, a_c_Jadm)
     {
     }
 #endif

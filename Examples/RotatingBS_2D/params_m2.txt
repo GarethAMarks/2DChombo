@@ -65,7 +65,7 @@ vars_parity            = 0                  # chi
                          1 2 2              # shift1 shift2 shift3
                          1 2 2              # B1 B2 B3
                          0 0 0 0            # phi phi_Im Pi Pi_Im (m odd: 2, m even: 0)
-vars_parity_diagnostic = 0 1 2 2 0 2 0 0 0  # Ham Mom1 Mom2 Mom3 rho N mod_phi phiw_Re phiw_Im
+vars_parity_diagnostic = 0 1 2 2 0 2 0 0 0 0 0  # Ham Mom1 Mom2 Mom3 rho N mod_phi phiw_Re phiw_Im M_adm J_adm
 
 num_nonzero_asymptotic_vars = 5
 nonzero_asymptotic_vars = chi h11 h22 h33 lapse

@@ -5,6 +5,7 @@
 
 #include "RotatingBS2DLevel.hpp"
 
+#include "ADMQuantitiesExtraction.hpp"
 #include "AMRReductions.hpp"
 #include "BoxLoops.hpp"
 #include "ComputePack.hpp"
@@ -13,6 +14,7 @@
 #include "SetValue.hpp"
 #include "SmallDataIO.hpp"
 
+#include "ADMQuantitiesTwist.hpp"
 #include "CCZ4CartoonTwist.hpp"
 #include "ComplexPotential.hpp"
 #include "RadiusTaggingCriterion.hpp"
@@ -149,6 +151,24 @@ void RotatingBS2DLevel::specificPostTimeStep()
             CartoonTwist::make_params(m_p.ccz4_params, m_p.formulation, m_p.G_Newton),
             m_dx, potential, m_p.m_azimuthal),
         m_state_new, m_state_diagnostics, EXCLUDE_GHOST_CELLS);
+
+    // ADM mass and angular momentum: surface integrals over the coordinate
+    // spheres extraction_radii around extraction_center (= the star centre)
+    if (m_p.activate_extraction)
+    {
+        BoxLoops::loop(ADMQuantitiesTwist(m_p.extraction_params.center, m_dx,
+                                          c_Madm, c_Jadm, m_p.G_Newton),
+                       m_state_new, m_state_diagnostics, EXCLUDE_GHOST_CELLS,
+                       disable_simd());
+        if (m_level == 0)
+        {
+            m_gr_amr.m_interpolator->refresh();
+            ADMQuantitiesExtraction adm(m_p.extraction_params, m_dt, m_time,
+                                        m_time == m_dt, m_restart_time,
+                                        c_Madm, Interval(), c_Jadm);
+            adm.execute_query(m_gr_amr.m_interpolator);
+        }
+    }
 
     if (m_level != 0)
         return;

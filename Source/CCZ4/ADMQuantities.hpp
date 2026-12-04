@@ -75,9 +75,7 @@ class ADMQuantities
 #endif
 
     template <class data_t> void compute(Cell<data_t> current_cell) const
-    {   
-        //pout() << "Starting ADM compute with" << CH_SPACEDIM << endl;
-
+    {
         // copy data from chombo gridpoint into local variables, and calc 1st
         // derivs
         const auto vars = current_cell.template load_vars<Vars>();
@@ -137,13 +135,14 @@ class ADMQuantities
                 }
             }
 
-            Madm *= 2. * M_PI * coords.y; //account for measure change
+            // No measure factor here: this is the integrand per unit flat
+            // area of the coordinate sphere, as in 3D.  Integrate it over
+            // the sphere with ADMQuantitiesExtraction (which in 2D still
+            // integrates over phi), not with a volume sum.
 #endif
 
             // assign values of ADM Mass in output boxes
-            //pout() << "Storing ADM mass!" << endl;
             current_cell.store_vars(Madm, m_c_Madm);
-            current_cell.store_vars(Madm, c_Madm);
         }
 
         if (m_c_Padm.size() > 0)

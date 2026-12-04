@@ -54,6 +54,8 @@ class RotatingBSData
 
     int m_azimuthal = 0;
     std::vector<double> r, theta;
+    std::vector<double> u; // r / (r + r_scale), the interpolation variable
+    double r_scale;
     // data[(ir * Ntheta + jt) * NUM_COLS_USED + col]
     std::vector<double> data;
 
@@ -93,6 +95,14 @@ class RotatingBSData
             if (r.empty() || row[col_r] != r.back())
                 r.push_back(row[col_r]);
         }
+        // interpolate in u = r / (r + r_scale) rather than in r: the solver's
+        // radial nodes are compactified (spacing grows ~ r^2 far out), and
+        // the far field (g - 1 ~ M/r, K ~ J/r^3) is smooth in u up to r = inf
+        // but poorly represented by cubics in r on those sparse nodes, which
+        // spoils derivatives there (e.g. the ADM mass integrand)
+        r_scale = r[r.size() / 2];
+        for (double ri : r)
+            u.push_back(ri / (ri + r_scale));
         const size_t Nt = rows.size() / r.size();
         if (Nt * r.size() != rows.size())
             MayDay::Error("RotatingBSData: file is not an r x theta grid");
@@ -125,7 +135,7 @@ class RotatingBSData
     {
         int ir0, jt0;
         double wr[4], wt[4];
-        stencil(r, a_r, ir0, wr);
+        stencil(u, a_r / (a_r + r_scale), ir0, wr);
         stencil(theta, a_theta, jt0, wt);
         const int Nt = theta.size();
         for (int c = 0; c < NUM_COLS_USED; ++c)

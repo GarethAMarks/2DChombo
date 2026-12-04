@@ -194,8 +194,13 @@ void ScalarField2DLevel::specificPostTimeStep()
     {
         BoxLoops::loop(NoetherCharge<FourthOrderDerivatives>(m_dx), m_state_new, m_state_diagnostics,
                   EXCLUDE_GHOST_CELLS);
-        BoxLoops::loop(ADMQuantities(m_p.extraction_params.center, m_dx, 0), m_state_new, m_state_diagnostics,
-                  EXCLUDE_GHOST_CELLS);
+        // integrand of the ADM mass (per unit flat area of a coordinate
+        // sphere); integrated over spheres at level 0 below
+        if (m_p.activate_ADM_extraction)
+            BoxLoops::loop(ADMQuantities(m_p.adm_extraction_params.center,
+                                         m_dx, c_Madm),
+                           m_state_new, m_state_diagnostics,
+                           EXCLUDE_GHOST_CELLS);
 	BoxLoops::loop(Constraints<Potential>(m_dx, potential, m_p.m_G_Newton), m_state_new, m_state_diagnostics,
                   EXCLUDE_GHOST_CELLS);
     }
@@ -216,21 +221,17 @@ void ScalarField2DLevel::specificPostTimeStep()
         }
         constraints_file.write_time_data_line({L2_Ham, L2_Mom});
 
-        int adm_min_level = 0;
-        bool calculate_adm = at_level_timestep_multiple(adm_min_level);
-        if (calculate_adm)
-        {   
-            AMRReductions<VariableType::diagnostic> amr_reductions(m_bh_amr);
-            double M_ADM = amr_reductions.sum(c_Madm);
-            SmallDataIO M_ADM_file("M_ADM", m_dt, m_time,
-                                m_restart_time, SmallDataIO::APPEND,
-                                first_step);
-            M_ADM_file.remove_duplicate_time_data();
-            if (first_step)
-            {
-                M_ADM_file.write_header_line({"M_ADM"});
-            }
-            M_ADM_file.write_time_data_line({M_ADM});
+        // ADM mass: surface integrals at extraction_radii_ADM (and their
+        // extrapolation in 1/r), written to IntegralADMQuantities.dat.
+        // (Summing the integrand over the volume, as was done here before,
+        // does not give the mass.)
+        if (m_p.activate_ADM_extraction)
+        {
+            m_gr_amr.m_interpolator->refresh();
+            ADMQuantitiesExtraction adm_extraction(
+                m_p.adm_extraction_params, m_dt, m_time, m_time == m_dt,
+                m_restart_time, c_Madm);
+            adm_extraction.execute_query(m_gr_amr.m_interpolator);
         }
 
         double noether_charge = amr_reductions.sum(c_N);

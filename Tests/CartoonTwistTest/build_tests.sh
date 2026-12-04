@@ -21,4 +21,9 @@ $CXX $common -DCH_SPACEDIM=3 -Ireference3d -I$S/CartoonTwist -I$S/utils -I$S/sim
 # 3. the original twist-free cartoon (CH_SPACEDIM = 2, original variables)
 $CXX $common -DCH_SPACEDIM=2 -I. -I../../Examples/ScalarField_2D -I$S/utils -I$S/simd -I$S/CCZ4 -I$S/Matter \
     -I$S/Cartoon -I$S/BoxUtils -I$S/GRChomboCore test_old_cartoon.cpp -o test_old_cartoon $(libs 2)
+# 4. ADM mass / angular momentum integrands on Kerr (both layouts)
+$CXX $common -DCH_SPACEDIM=2 -I. -I../../Examples/RotatingBS_2D -I$S/CartoonTwist -I$S/utils -I$S/simd -I$S/CCZ4 \
+    -I$S/Matter -I$S/BoxUtils -I$S/GRChomboCore test_adm_twist.cpp -o test_adm_twist $(libs 2)
+$CXX $common -DCH_SPACEDIM=2 -I. -I../../Examples/ScalarField_2D -I$S/utils -I$S/simd -I$S/CCZ4 -I$S/Matter \
+    -I$S/Cartoon -I$S/BoxUtils -I$S/GRChomboCore test_adm_old.cpp -o test_adm_old $(libs 2)
 echo "built"

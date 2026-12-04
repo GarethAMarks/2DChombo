@@ -98,6 +98,49 @@ public:
         // calculation?
         pp.load("activate_extraction", activate_extraction, false);
 
+        // ADM mass: surface integral over coordinate spheres (the *_ADM
+        // radii, levels and extrapolation; centre and angular resolution as
+        // for the Weyl extraction)
+        activate_ADM_extraction = pp.contains("extraction_radii_ADM");
+        pp.load("activate_ADM_extraction", activate_ADM_extraction,
+                activate_ADM_extraction);
+        if (activate_ADM_extraction)
+        {
+            if (activate_extraction)
+                adm_extraction_params = extraction_params;
+            else
+            {
+                adm_extraction_params.data_path = data_path;
+                adm_extraction_params.extraction_path = data_path;
+            }
+            pp.load("extraction_center", adm_extraction_params.center, center);
+            pp.load("num_extraction_radii_ADM",
+                    adm_extraction_params.num_extraction_radii, 1);
+            pp.load("extraction_radii_ADM",
+                    adm_extraction_params.extraction_radii,
+                    adm_extraction_params.num_extraction_radii);
+            pp.load("extraction_levels_ADM",
+                    adm_extraction_params.extraction_levels,
+                    adm_extraction_params.num_extraction_radii, 0);
+            pp.load("num_points_theta_ADM",
+                    adm_extraction_params.num_points_theta, 129);
+            if (adm_extraction_params.num_points_theta % 2 == 0)
+                adm_extraction_params.num_points_theta += 1;
+            // the integrand does not depend on phi
+            adm_extraction_params.num_points_phi = 2;
+            adm_extraction_params.write_extraction = false;
+            adm_extraction_params.radii_idxs_for_extrapolation.clear();
+            if (pp.contains("extraction_extrapolation_order_ADM"))
+            {
+                int order;
+                pp.load("extraction_extrapolation_order_ADM", order);
+                pp.load("extraction_extrapolation_radii_ADM",
+                        adm_extraction_params.radii_idxs_for_extrapolation,
+                        order);
+            }
+            adm_extraction_params.validate_extrapolation_radii();
+        }
+
         // Mass extraction
         pp.load("activate_mass_extraction", activate_mass_extraction, 0);
         pp.load("num_mass_extraction_radii",
@@ -167,6 +210,8 @@ public:
     double m_G_Newton;
     int activate_mass_extraction;
     extraction_params_t mass_extraction_params;
+    bool activate_ADM_extraction;
+    extraction_params_t adm_extraction_params;
     bool identical;
     
     // Tagging thresholds
