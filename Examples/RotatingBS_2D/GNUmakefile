@@ -31,4 +31,11 @@ ifeq ($(AHFINDER),TRUE)
                   $(shell pkg-config --libs-only-l $(PETSC_DIR)/lib/pkgconfig/petsc.pc 2>/dev/null || echo -lpetsc)
 endif
 
+# Massless real scalar field (e.g. a ring from the solver's rsf_ring), adds
+# the variables rsf, rsf_Pi: make all RSF=TRUE (run make realclean when
+# switching, the objects do not track the flag)
+ifeq ($(RSF),TRUE)
+  cxxcppflags := ${cxxcppflags} -DCARTOONTWIST_RSF
+endif
+
 include $(CHOMBO_HOME)/mk/Make.test

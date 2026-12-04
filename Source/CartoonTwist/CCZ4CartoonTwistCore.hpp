@@ -38,6 +38,9 @@ template <class T> struct Vars3
     Tensor<1, T, 3> shift;
     Tensor<1, T, 3> B;
     T phi, phi_Im, Pi, Pi_Im;
+#ifdef CARTOONTWIST_RSF
+    T rsf, rsf_Pi; // massless real scalar field (CARTOONTWIST_RSF)
+#endif
 };
 
 /// Call f(a_member, b_member) for every scalar slot of two Vars3 objects
@@ -63,6 +66,10 @@ inline void zip(Vars3<A> &a, const Vars3<B> &b, F f)
     f(a.phi_Im, b.phi_Im);
     f(a.Pi, b.Pi);
     f(a.Pi_Im, b.Pi_Im);
+#ifdef CARTOONTWIST_RSF
+    f(a.rsf, b.rsf);
+    f(a.rsf_Pi, b.rsf_Pi);
+#endif
 }
 
 template <class data_t>
@@ -279,9 +286,22 @@ emtensor3(data_t &dVdmod_phi_sq, const Vars3<data_t> &vars,
                             vars.chi -
                         0.5 * vars.h[i][j] * V / vars.chi;
     }
-    out.S = vars.chi * trace3(out.Sij, h_UU);
     FOR3D1(i) out.Si[i] = vars.Pi * d1.phi[i] + vars.Pi_Im * d1.phi_Im[i];
     out.rho = 0.5 * (mod_Pi_sq + mod_dphi_sq) + 0.5 * V;
+#ifdef CARTOONTWIST_RSF
+    // massless real scalar field (GRChombo ScalarField with V = 0)
+    data_t drsf_sq = 0.;
+    FOR3D2(i, j) drsf_sq += vars.chi * h_UU[i][j] * d1.rsf[i] * d1.rsf[j];
+    FOR3D2(i, j)
+    {
+        out.Sij[i][j] += d1.rsf[i] * d1.rsf[j] -
+                         0.5 * vars.h[i][j] *
+                             (drsf_sq - vars.rsf_Pi * vars.rsf_Pi) / vars.chi;
+    }
+    FOR3D1(i) out.Si[i] += vars.rsf_Pi * d1.rsf[i];
+    out.rho += 0.5 * (vars.rsf_Pi * vars.rsf_Pi + drsf_sq);
+#endif
+    out.S = vars.chi * trace3(out.Sij, h_UU);
     return out;
 }
 
@@ -504,6 +524,19 @@ inline void rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
     }
     rhs.Pi += vars.lapse * dVdmod_phi_sq * vars.phi;
     rhs.Pi_Im += vars.lapse * dVdmod_phi_sq * vars.phi_Im;
+#ifdef CARTOONTWIST_RSF
+    // massless real scalar field (ScalarField::add_matter_rhs, V = 0)
+    rhs.rsf = advec.rsf - vars.lapse * vars.rsf_Pi;
+    rhs.rsf_Pi = advec.rsf_Pi + vars.lapse * vars.rsf_Pi * vars.K;
+    FOR3D1(k)
+    rhs.rsf_Pi += vars.lapse * vars.chi * chris.contracted[k] * d1.rsf[k];
+    FOR3D2(k, l)
+    {
+        rhs.rsf_Pi += h_UU[k][l] * (-vars.chi * d1.lapse[k] * d1.rsf[l] +
+                                    vars.lapse * (0.5 * d1.chi[k] * d1.rsf[l] -
+                                                  vars.chi * d2.rsf[k][l]));
+    }
+#endif
 }
 
 /// Hamiltonian and momentum constraints (GRChombo NewMatterConstraints

@@ -47,6 +47,11 @@ centre on the axis), `extraction_radii` and `extraction_levels`, with `num_point
 `data/IntegralADMQuantities.dat`. `params_adm_kerr_test.txt` is the Kerr test (expect
 $M=1$, $J=0.7$); see `Docs/CartoonTwist/README.md` section 4.2.
 
+Real scalar field ring: build with `make realclean; make all RSF=TRUE`, make the data with the
+solver's `examples/rsf_ring_m1.par` (which re-solves the constraints), then run
+`params_rsf_ring.txt`. `plot_rsf_snapshots.py` draws the field from the plot files. Results are in
+`Docs/CartoonTwist/README.md` section 6.1.
+
 ## Results: diffuse $m=1$ mini boson star
 
 Model: $\mu=1$, $\omega=0.9$, $M=1.119$, $Q=J=1.152$, $R_{99}=15.3$, $C=0.07$ (solver 200×41).

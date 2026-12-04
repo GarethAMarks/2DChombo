@@ -68,7 +68,8 @@ inline void apply_L(data_t (&out)[N], const data_t (&in)[N], const double m)
     out[c_Pi] = -m * in[c_Pi_Im];
     out[c_Pi_Im] = m * in[c_Pi];
 
-    // scalars chi, K, Theta, lapse: L = 0 (already zero)
+    // scalars chi, K, Theta, lapse (and the real field rsf, rsf_Pi, m = 0):
+    // L = 0 (already zero)
 }
 
 /// Pack a flat array of grid values into the 3D vars struct
@@ -100,6 +101,10 @@ inline void pack(Vars3<T> &v, const T (&a)[N])
     v.phi_Im = a[c_phi_Im];
     v.Pi = a[c_Pi];
     v.Pi_Im = a[c_Pi_Im];
+#ifdef CARTOONTWIST_RSF
+    v.rsf = a[c_rsf];
+    v.rsf_Pi = a[c_rsf_Pi];
+#endif
 }
 
 /// Inverse of pack (only the independent components are written)
@@ -132,6 +137,10 @@ inline void unpack(T (&a)[N], const Vars3<T> &v)
     a[c_phi_Im] = v.phi_Im;
     a[c_Pi] = v.Pi;
     a[c_Pi_Im] = v.Pi_Im;
+#ifdef CARTOONTWIST_RSF
+    a[c_rsf] = v.rsf;
+    a[c_rsf_Pi] = v.rsf_Pi;
+#endif
 }
 
 /// Build the full 3D values, first and second derivatives on the plane from

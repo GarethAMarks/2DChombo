@@ -185,12 +185,19 @@ void RotatingBS2DLevel::specificPostTimeStep()
     const double max_A23 = std::max(red_ev.max(c_A23), -red_ev.min(c_A23));
     const double phase = std::atan2(red.sum(c_phiw_Im), red.sum(c_phiw_Re));
 
+    std::vector<std::string> header = {
+        "L2_Ham", "L2_Mom", "Q", "max|phi|", "min_chi",
+        "min_lapse", "max|shift3|", "max|A23|", "phase"};
+    std::vector<double> values = {L2_Ham, L2_Mom, Q, max_mod_phi, min_chi,
+                                  min_lapse, max_shift3, max_A23, phase};
+#ifdef CARTOONTWIST_RSF
+    header.push_back("max|rsf|");
+    values.push_back(std::max(red_ev.max(c_rsf), -red_ev.min(c_rsf)));
+#endif
     SmallDataIO out("rotating_bs_diagnostics", m_dt, m_time, m_restart_time,
                     SmallDataIO::APPEND, first_step);
     out.remove_duplicate_time_data();
     if (first_step)
-        out.write_header_line({"L2_Ham", "L2_Mom", "Q", "max|phi|", "min_chi",
-                               "min_lapse", "max|shift3|", "max|A23|", "phase"});
-    out.write_time_data_line({L2_Ham, L2_Mom, Q, max_mod_phi, min_chi,
-                              min_lapse, max_shift3, max_A23, phase});
+        out.write_header_line(header);
+    out.write_time_data_line(values);
 }

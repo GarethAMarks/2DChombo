@@ -253,7 +253,7 @@ The solver ([rotating_bs_solver](https://github.com/garethamarks/rotating_bs_sol
 with `output_cartesian_values = 1`, the file `bs3d_cartesian.dat`: lapse, shift, $\gamma_{ij}$,
 $K_{ij}$, $\Phi$, $\Pi$ in its Cartesian components ($z_s$ = rotation axis) on its $(r,\theta)$
 nodes in the half plane $\varphi_s=0$. `RotatingBSInitialData` reads it once, interpolates
-(bicubic Lagrange in $r,\theta$) to each cell and maps
+(bicubic Lagrange in $u=r/(r+r_{\rm half})$ and $\theta$) to each cell and maps
 
 * coordinates: $(x,y,z)=(z_s,x_s,y_s)$, a cyclic relabelling, so the rotation angle and the
   $e^{im\varphi}$ convention are the same;
@@ -268,6 +268,45 @@ The checks in Section 7 confirm the mapping: the evolved Noether charge equals t
 and the phase advances at the solver's $\omega$.
 
 `Examples/RotatingBS_2D/make_initial_data.sh /path/to/rotating_bs_solver` regenerates the file.
+
+### 6.1 Real scalar field perturbations
+
+With `make all RSF=TRUE` (which defines `CARTOONTWIST_RSF`) the core carries a massless real scalar
+field `rsf`, `rsf_Pi`. It has GRChombo's `ScalarField` conventions, with action
+$-\frac12(\partial\psi)^2$ and $\Pi=-n^a\partial_a\psi$:
+
+* it is axisymmetric ($m=0$), so the generator acts on it as $\mathcal L\psi=0$;
+* its stress-energy is added to that of the complex field in `emtensor3`, and its equations to
+  `rhs3`;
+* builds without the flag are unchanged: 29 variables, and the tests are unaffected.
+
+The solver's `rsf_ring = 1` writes it as extra columns `psi_rsf`, `Pi_rsf`. That data is a
+time-symmetric shell or ring around the star, with the constraints solved again with the matter
+held fixed (a conformal factor and a rotational shift potential on the star's maximal slice). The
+solver README has the equations. `RotatingBSInitialData` reads the columns. A file with them stops a
+build without RSF, so the ring cannot be dropped silently.
+
+Example `params_rsf_ring.txt`: the $m=1$, $\omega=0.9$ star with a ring of $a=0.005$, $r_0=30$,
+$w=4$, $p=2$ (peak $\psi=0.0053$). The Hamiltonian constraint at $t=0$:
+
+| data | $\|\mathcal H\|_2$, ring region $22<r<40$ | $\max|\mathcal H|$ there | star region $r<18$ |
+|---|---|---|---|
+| star alone | $1.6\times10^{-9}$ | $1.7\times10^{-8}$ | $5.2\times10^{-6}$ |
+| ring superposed, not solved | $9.0\times10^{-6}$ | $3.1\times10^{-5}$ ($=16\pi\rho$) | $5.2\times10^{-6}$ |
+| ring, solved (physical matter) | $8.6\times10^{-8}$ | $4.6\times10^{-7}$ | $5.2\times10^{-6}$ |
+| ring, solved (`rsf_conformal_matter`) | $8.6\times10^{-8}$ | $4.6\times10^{-7}$ | $5.1\times10^{-6}$ |
+
+These are level-2 cells ($dx=1$). The solve removes 99% of the ring's violation. The remainder is
+the interpolation from the solver's sparse radial nodes plus the grid's truncation error, and the
+star's own violation is unchanged. With the physical matter fixed, $Q$ rises by $0.32\%$: the ring's
+$\psi^6$ times the fixed $\Pi$. With `rsf_conformal_matter = 1` it is unchanged
+($1.1524077$ against $1.1524095$ from the solver).
+
+In the evolution (`results/ring_snapshots.png`, `results/ring_vs_star_diagnostics.png`) the inner
+half of the ring focuses through the star at $t\approx30$–$45$; $\max|\psi|$ there reaches $0.022$.
+The star is compressed: $\max|\phi|$ grows by $5\%$ up to $t\approx120$, then turns over. The
+oscillation frequency drops by $0.5\%$ while the pulse passes. $Q$ is conserved as well as without
+the ring ($10^{-5}$ to $t=150$), and the constraints stay below $1.5\times10^{-6}$.
 
 ## 7. Example: a diffuse rotating boson star
 

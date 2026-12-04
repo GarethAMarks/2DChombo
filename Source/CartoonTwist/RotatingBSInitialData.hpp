@@ -49,8 +49,14 @@ class RotatingBSData
         col_gxx, col_gxy, col_gxz, col_gyy, col_gyz, col_gzz,
         col_Kxx, col_Kxy, col_Kxz, col_Kyy, col_Kyz, col_Kzz,
         col_Phi_re, col_Phi_im, col_Pi_re, col_Pi_im,
+        col_rho, col_Sx, col_Sy, col_Sz,
+        // optional (solver rsf_ring = 1): massless real scalar field and
+        // Pi_rsf = n^a d_a psi_rsf (zero when absent)
+        col_rsf, col_rsf_Pi,
         NUM_COLS_USED
     };
+
+    bool has_rsf = false;
 
     int m_azimuthal = 0;
     std::vector<double> r, theta;
@@ -82,8 +88,10 @@ class RotatingBSData
             double v;
             while (ss >> v)
                 row.push_back(v);
-            if (row.size() < NUM_COLS_USED)
+            if (row.size() < col_rsf)
                 MayDay::Error("RotatingBSData: need scalar-matter columns");
+            if (row.size() >= NUM_COLS_USED)
+                has_rsf = true;
             if (std::abs(row[col_varphi]) > 1e-12)
                 continue; // full_cartesian_grid files: keep varphi = 0 only
             row.resize(NUM_COLS_USED);
@@ -112,7 +120,8 @@ class RotatingBSData
         for (size_t n = 0; n < rows.size(); ++n)
             for (int c = 0; c < NUM_COLS_USED; ++c)
                 data[n * NUM_COLS_USED + c] = rows[n][c];
-        pout() << "RotatingBSData: read " << a_file << ": " << r.size()
+        pout() << "RotatingBSData: read " << a_file
+               << (has_rsf ? " (with a real scalar field)" : "") << ": " << r.size()
                << " x " << Nt << " (r x theta) points, r_max = " << r.back()
                << ", m = " << m_azimuthal << endl;
     }
@@ -274,6 +283,16 @@ class RotatingBSInitialData
         current_cell.store_vars(sq2 * s[RotatingBSData::col_Phi_im], c_phi_Im);
         current_cell.store_vars(-sq2 * s[RotatingBSData::col_Pi_re], c_Pi);
         current_cell.store_vars(-sq2 * s[RotatingBSData::col_Pi_im], c_Pi_Im);
+#ifdef CARTOONTWIST_RSF
+        // real field: same normalisation (action -1/2 dpsi dpsi), and
+        // Pi_GR = -n^a d_a psi
+        current_cell.store_vars(s[RotatingBSData::col_rsf], c_rsf);
+        current_cell.store_vars(-s[RotatingBSData::col_rsf_Pi], c_rsf_Pi);
+#else
+        if (m_data->has_rsf)
+            MayDay::Error("RotatingBSInitialData: the file has a real scalar "
+                          "field (rsf_ring); build with RSF=TRUE");
+#endif
     }
 
     int m_azimuthal() const { return m_data->m_azimuthal; }

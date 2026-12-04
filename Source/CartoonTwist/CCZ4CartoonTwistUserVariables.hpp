@@ -15,6 +15,8 @@
 /// tensors are stored as full 3D Cartesian components on that plane, so the
 /// "twist" components h13, h23, A13, A23, Gamma3, shift3, B3 are evolved.
 /// In the twist-free case they vanish and h33 = hww, A33 = Aww.
+/// With CARTOONTWIST_RSF defined (make ... RSF=TRUE) a massless real scalar
+/// field rsf, rsf_Pi is added (e.g. a ring perturbing the star).
 enum
 {
     c_chi,
@@ -56,6 +58,13 @@ enum
     c_Pi,
     c_Pi_Im,
 
+#ifdef CARTOONTWIST_RSF
+    // massless real scalar field (axisymmetric, m = 0) and its momentum
+    // Pi_rsf = -n^a d_a rsf (GRChombo ScalarField convention)
+    c_rsf,
+    c_rsf_Pi,
+#endif
+
     NUM_CCZ4_VARS
 };
 
@@ -80,7 +89,12 @@ static const std::array<std::string, NUM_CCZ4_VARS> ccz4_variable_names = {
 
     "B1",     "B2",     "B3",
 
-    "phi",    "phi_Im", "Pi",     "Pi_Im"};
+    "phi",    "phi_Im", "Pi",     "Pi_Im"
+#ifdef CARTOONTWIST_RSF
+    ,
+    "rsf",    "rsf_Pi"
+#endif
+};
 } // namespace UserVariables
 
 #endif /* CCZ4CARTOONTWISTUSERVARIABLES_HPP */
