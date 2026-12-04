@@ -56,10 +56,12 @@ ApparentHorizon<SurfaceGeometry, AHFunction>::ApparentHorizon(
 
       m_area(NAN),
 #if GR_SPACEDIM == 3
-      m_mass(NAN), m_linear_momentum_P_norm(NAN),
+      m_mass(NAN), m_linear_momentum_P_norm(NAN), m_irreducible_mass(NAN),
+      m_spin(NAN), m_spin_z_alt(NAN),
 #if CH_SPACEDIM == 3
-      m_irreducible_mass(NAN), m_spin(NAN), m_spin_z_alt(NAN),
       m_dimensionless_spin_vector({NAN}), m_linear_momentum_P({NAN}),
+#else
+      m_J_axis(NAN),
 #endif
 #endif
 
@@ -363,14 +365,27 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::solve(double a_dt,
         m_irreducible_mass = calculate_irreducible_mass(m_area);
 #elif CH_SPACEDIM == 2
         Tensor<1, double> P;
-        calculate_ah_quantities(m_area, P);
+        double J_axis, equator_length;
+        calculate_ah_quantities(m_area, P, J_axis, equator_length);
         // assume that P_y = 0 in Cartoon code (if we calculate it it
         // will not be 0, but that is because in the Cartoon code the
         // AH is only half an horizon, so the P_y gets wrongly
         // calculated)
         m_linear_momentum_P_norm = P[0];
-        double J_norm = 0.;
+        // J about the axis is only computed for twist-compatible data
+        // (AHFunction::twist_cartoon); otherwise it is 0
+        double J_norm = std::abs(J_axis);
         m_mass = calculate_mass(m_area, J_norm);
+        m_irreducible_mass = calculate_irreducible_mass(m_area);
+        m_J_axis = J_axis;
+        m_spin = J_axis / m_mass;
+        {
+            // spin from the area and the equator length (Kerr relation)
+            double factor = 2. * M_PI * m_area /
+                                (equator_length * equator_length) -
+                            1.;
+            m_spin_z_alt = (factor > 1. ? 0. : sqrt(1. - factor * factor));
+        }
 #endif
 
 #if CH_SPACEDIM == 3
@@ -390,6 +405,12 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::solve(double a_dt,
             pout() << "mass = " << m_mass << std::endl;
 #if CH_SPACEDIM == 3
             pout() << "spin = " << m_spin << std::endl;
+#else
+            if (AHFunction::twist_cartoon)
+                pout() << "J (axis) = " << m_J_axis
+                       << ", dimensionless spin = " << m_spin / m_mass
+                       << " (from equator length: " << m_spin_z_alt << ")"
+                       << std::endl;
 #endif
             if (m_params.verbose > AHParams::MIN)
             {
@@ -491,6 +512,13 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::write_outputs(
         // area+mass+|P| in 2D Cartoon OR only area for other cases (e.g.
         // 4D -> 2D cartoon)
         int stats = (GR_SPACEDIM == 3 ? (CH_SPACEDIM == 3 ? 12 : 3) : 1);
+        // twist-compatible cartoon: + irreducible mass, J (axis),
+        // dimensionless spin, dimensionless spin from the equator length
+        const int twist_stats =
+            (GR_SPACEDIM == 3 && CH_SPACEDIM == 2 && AHFunction::twist_cartoon)
+                ? 4
+                : 0;
+        stats += twist_stats;
         std::vector<double> values(1 + stats +
                                    CH_SPACEDIM * (1 + m_params.track_center));
 
@@ -512,6 +540,14 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::write_outputs(
         values[idx++] = m_linear_momentum_P_norm;
 #if CH_SPACEDIM == 3
         FOR(a) { values[idx++] = m_linear_momentum_P[a]; }
+#else
+        if (twist_stats)
+        {
+            values[idx++] = m_irreducible_mass;
+            values[idx++] = m_J_axis;
+            values[idx++] = m_spin / m_mass;
+            values[idx++] = m_spin_z_alt;
+        }
 #endif
 #endif
 
@@ -545,6 +581,14 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::write_outputs(
             headers[idx++] = "linear mom. Px";
             headers[idx++] = "linear mom. Py";
             headers[idx++] = "linear mom. Pz";
+#else
+            if (twist_stats)
+            {
+                headers[idx++] = "irreducible mass";
+                headers[idx++] = "J (axis)";
+                headers[idx++] = "dimless spin";
+                headers[idx++] = "dimless spin (equator)";
+            }
 #endif
 
 #endif
@@ -816,7 +860,10 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::restart(
 #else
         // 3D -> 2D Cartoon method
         bool was_center_tracked =
-            (cols > 5 + CH_SPACEDIM); // 5 for time + file + area + mass + |P|
+            (cols > 5 + CH_SPACEDIM +
+                        (AHFunction::twist_cartoon ? 4 : 0)); // 5 for time +
+                                                              // file + area +
+                                                              // mass + |P|
 #endif
 #else
         bool was_center_tracked =
@@ -1427,6 +1474,9 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
 #if CH_SPACEDIM == 3
     ,
     Tensor<1, double> &J
+#else
+    ,
+    double &J_axis, double &equator_length
 #endif
 #endif
 )
@@ -1440,6 +1490,9 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
         P = {NAN};
 #if CH_SPACEDIM == 3
         J = {NAN};
+#else
+        J_axis = NAN;
+        equator_length = NAN;
 #endif
 #endif
         return;
@@ -1452,6 +1505,8 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
     Tensor<1, double> integrals_P = {0.};
 #if CH_SPACEDIM == 3
     Tensor<1, double> integrals_J = {0.};
+#else
+    double integral_J_axis = 0., max_orbit_length = 0.;
 #endif
 #endif
 
@@ -1585,10 +1640,35 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
 // assume a (GR_SPACEDIM - CH_SPACEDIM)-sphere leftover
 #if GR_SPACEDIM != CH_SPACEDIM
                 double n_sphere = (GR_SPACEDIM - CH_SPACEDIM);
-                double element_hd = pow(sqrt(func.get_metric_hd()) *
-                                            coords_cart[CH_SPACEDIM - 1],
-                                        n_sphere);
+                // tangent to the curve (Cartesian components)
+                Tensor<1, double> tangent;
+                FOR(k)
+                {
+                    tangent[k] = geometric_data.dxdu[k] +
+                                 deriv.duF * geometric_data.dxdf[k];
+                }
+                double element_hd =
+                    pow(sqrt(func.get_metric_hd_surface(tangent)) *
+                            coords_cart[CH_SPACEDIM - 1],
+                        n_sphere);
                 element_area *= element_hd;
+#endif
+#if GR_SPACEDIM == 3 && CH_SPACEDIM == 2
+                if (AHFunction::twist_cartoon)
+                {
+                    // angular momentum about the axis (gr-qc/0206008 eq. 25)
+                    double element_J =
+                        func.get_angular_momentum_integrand(geometric_data,
+                                                            deriv) /
+                        (8. * M_PI) * element_area;
+                    if (!std::isnan(element_J))
+                        integral_J_axis += element_J;
+                    // length of the rotation orbit through this point
+                    double orbit = 2. * M_PI * coords_cart[CH_SPACEDIM - 1] *
+                                   sqrt(func.get_metric_hd());
+                    if (orbit > max_orbit_length)
+                        max_orbit_length = orbit;
+                }
 #endif
 
                 inner_integral_area += element_area;
@@ -1659,6 +1739,9 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
         integral_area *= n_sphere_coeff;
 #if GR_SPACEDIM == 3
         FOR(a) { integrals_P[a] *= n_sphere_coeff; }
+#if CH_SPACEDIM == 2
+        integral_J_axis *= n_sphere_coeff;
+#endif
 #endif
 #endif
 
@@ -1679,6 +1762,11 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
 #if CH_SPACEDIM == 3
     MPI_Allreduce(&integrals_J, &J, GR_SPACEDIM, MPI_DOUBLE, MPI_SUM,
                   Chombo_MPI::comm);
+#else
+    MPI_Allreduce(&integral_J_axis, &J_axis, 1, MPI_DOUBLE, MPI_SUM,
+                  Chombo_MPI::comm);
+    MPI_Allreduce(&max_orbit_length, &equator_length, 1, MPI_DOUBLE, MPI_MAX,
+                  Chombo_MPI::comm);
 #endif
 #endif
 #else // serial
@@ -1687,6 +1775,9 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
     FOR(a) { P[a] = integrals_P[a]; }
 #if CH_SPACEDIM == 3
     FOR(a) { J[a] = integrals_J[a]; }
+#else
+    J_axis = integral_J_axis;
+    equator_length = max_orbit_length;
 #endif
 #endif
 #endif

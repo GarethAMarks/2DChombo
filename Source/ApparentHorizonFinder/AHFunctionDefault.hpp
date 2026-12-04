@@ -59,7 +59,24 @@ struct AHFunctionDefault
     // case of reduced Cartoon methods that have an extra metric component
 #if GR_SPACEDIM != CH_SPACEDIM // hd - higher dimensions
     ALWAYS_INLINE double get_metric_hd() const { return 1.; }
+    // effective metric of the extra dimension on a surface with (in-plane)
+    // tangent t, used for the area element; differs from get_metric_hd()
+    // only for twist-compatible cartoon data (see AHFunctionTwist.hpp)
+    ALWAYS_INLINE double get_metric_hd_surface(const Tensor<1, double> &t) const
+    {
+        return 1.;
+    }
 #endif
+
+    // twist-compatible cartoon (rotating spacetimes in axisymmetry): enables
+    // the horizon angular momentum and spin outputs of the 2D finder
+    static constexpr bool twist_cartoon = false;
+    // phi^a s^b K_ab, phi the rotational Killing field (2D cartoon only)
+    double get_angular_momentum_integrand(const AHGeometryData &geo_data,
+                                          const AHDerivData &deriv) const
+    {
+        return 0.;
+    }
 
     struct params // no params needed
     {

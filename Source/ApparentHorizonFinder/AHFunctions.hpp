@@ -51,6 +51,10 @@ struct ExpansionFunction : AHFunctionDefault
 
     double Kww; // not needed to calculate expansion, but may be needed for ut
     ALWAYS_INLINE double get_metric_hd() const { return g_hd; }
+    ALWAYS_INLINE double get_metric_hd_surface(const Tensor<1, double> &) const
+    {
+        return g_hd;
+    }
 #endif
     //////////////////////////////////
 

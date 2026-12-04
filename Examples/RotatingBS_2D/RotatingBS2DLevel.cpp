@@ -16,6 +16,7 @@
 #include "CCZ4CartoonTwist.hpp"
 #include "ComplexPotential.hpp"
 #include "RadiusTaggingCriterion.hpp"
+#include "KerrTwistInitialData.hpp"
 #include "RotatingBSInitialData.hpp"
 
 namespace
@@ -50,11 +51,31 @@ void RotatingBS2DLevel::initialData()
     if (m_verbosity)
         pout() << "RotatingBS2DLevel::initialData " << m_level << endl;
 
-    RotatingBSInitialData id(m_p.rotating_bs_file, m_dx, star_center());
-    if (id.m_azimuthal() != m_p.m_azimuthal)
-        MayDay::Error("m_azimuthal differs from the initial data file");
-    BoxLoops::loop(make_compute_pack(SetValue(0.), id), m_state_new,
-                   m_state_new, INCLUDE_GHOST_CELLS, disable_simd());
+    if (m_p.kerr_test)
+    {
+        KerrTwistInitialData id(m_p.kerr_mass, m_p.kerr_spin, m_dx,
+                                star_center());
+        BoxLoops::loop(make_compute_pack(SetValue(0.), id), m_state_new,
+                       m_state_new, INCLUDE_GHOST_CELLS, disable_simd());
+        if (m_p.phi_amplitude_factor != 1.)
+            for (DataIterator dit = m_state_new.dataIterator(); dit.ok();
+                 ++dit)
+                m_state_new[dit].mult(m_p.phi_amplitude_factor, c_phi,
+                                      c_Pi_Im - c_phi + 1);
+    }
+    else
+    {
+        RotatingBSInitialData id(m_p.rotating_bs_file, m_dx, star_center());
+        if (id.m_azimuthal() != m_p.m_azimuthal)
+            MayDay::Error("m_azimuthal differs from the initial data file");
+        BoxLoops::loop(make_compute_pack(SetValue(0.), id), m_state_new,
+                       m_state_new, INCLUDE_GHOST_CELLS, disable_simd());
+        if (m_p.phi_amplitude_factor != 1.)
+            for (DataIterator dit = m_state_new.dataIterator(); dit.ok();
+                 ++dit)
+                m_state_new[dit].mult(m_p.phi_amplitude_factor, c_phi,
+                                      c_Pi_Im - c_phi + 1);
+    }
     fillAllGhosts();
     BoxLoops::loop(GammaCartoonTwistCalculator(m_dx, m_p.m_azimuthal),
                    m_state_new, m_state_new, EXCLUDE_GHOST_CELLS);
@@ -111,6 +132,10 @@ void RotatingBS2DLevel::computeTaggingCriterion(FArrayBox &tagging_criterion,
 void RotatingBS2DLevel::specificPostTimeStep()
 {
     CH_TIME("RotatingBS2DLevel::specificPostTimeStep");
+#ifdef USE_AHFINDER
+    if (m_p.AH_activate && m_level == m_p.AH_params.level_to_run)
+        m_bh_amr.m_ah_finder.solve(m_dt, m_time, m_restart_time);
+#endif
     if (!at_level_timestep_multiple(0))
         return;
     fillAllGhosts();

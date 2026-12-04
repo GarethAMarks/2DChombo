@@ -3,14 +3,10 @@
  * Please refer to LICENSE in GRChombo's root directory.
  */
 
-#undef USE_AHFINDER //just ignore ah finder for now
-
 #include "CH_Timer.H"
 #include "parstream.H" //Gives us pout()
 #include <chrono>
 #include <iostream>
-
-#undef USE_AHFINDER //just ignore ah finder for now
 
 #include "BHAMR.hpp"
 #include "DefaultLevelFactory.hpp"
@@ -46,16 +42,12 @@ int runGRChombo(int argc, char *argv[])
     bh_amr.set_interpolator(&interpolator);
 
 #ifdef USE_AHFINDER
+    // one horizon, searched around the star's centre on the axis
     if (sim_params.AH_activate)
     {
-        AHSurfaceGeometry sph1(sim_params.bh1_params.center);
-        // AHSurfaceGeometry sph2(sim_params.bh2_params.center);
-
-        bh_amr.m_ah_finder.add_ah(sph1, sim_params.AH_1_initial_guess_ellipsoid,
+        AHSurfaceGeometry sph({sim_params.star_center_x, 0.});
+        bh_amr.m_ah_finder.add_ah(sph, sim_params.AH_initial_guess,
                                   sim_params.AH_params);
-        // bh_amr.m_ah_finder.add_ah(sph2, sim_params.AH_2_initial_guess_ellipsoid,
-        //                           sim_params.AH_params);
-        // bh_amr.m_ah_finder.add_ah_merger(0, 1, sim_params.AH_params);
     }
 #endif
 

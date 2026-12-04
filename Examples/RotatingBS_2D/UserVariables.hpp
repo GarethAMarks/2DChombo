@@ -23,4 +23,10 @@ static const std::array<std::string, NUM_VARS> variable_names =
 
 #include "UserVariables.inc.hpp"
 
+// apparent horizon finder: expansion for twist-compatible cartoon data
+#ifdef USE_AHFINDER
+#include "AHFunctionTwist.hpp"
+#define AHFunction ExpansionFunctionTwist
+#endif
+
 #endif /* USERVARIABLES_HPP */

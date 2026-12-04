@@ -96,6 +96,9 @@ template <class SurfaceGeometry, class AHFunction> class ApparentHorizon
 #if CH_SPACEDIM == 3
                                  ,
                                  Tensor<1, double> &J
+#else
+                                 ,
+                                 double &J_axis, double &equator_length
 #endif
 #endif
     );
@@ -107,12 +110,12 @@ template <class SurfaceGeometry, class AHFunction> class ApparentHorizon
         return sqrt(area / (16. * M_PI) + J_norm * J_norm * 4. * M_PI / area);
     }
 
-#if CH_SPACEDIM == 3
     ALWAYS_INLINE static double calculate_irreducible_mass(double area)
     {
         return calculate_mass(area, 0.);
     }
 
+#if CH_SPACEDIM == 3
     double calculate_spin_dimensionless(
         double a_area); //!< calculate spin with 'z' direction, ONLY FOR 3D
 #endif
@@ -171,9 +174,12 @@ template <class SurfaceGeometry, class AHFunction> class ApparentHorizon
     double m_area;
 #if GR_SPACEDIM == 3
     double m_mass, m_linear_momentum_P_norm;
-#if CH_SPACEDIM == 3
     double m_irreducible_mass, m_spin, m_spin_z_alt;
+#if CH_SPACEDIM == 3
     Tensor<1, double> m_dimensionless_spin_vector, m_linear_momentum_P;
+#else
+    // angular momentum about the symmetry axis (twist-compatible cartoon)
+    double m_J_axis;
 #endif
 #endif
 

@@ -6,8 +6,6 @@
 #ifndef ROTATINGBS2DLEVEL_HPP_
 #define ROTATINGBS2DLEVEL_HPP_
 
-#undef USE_AHFINDER
-
 #include "BHAMR.hpp"
 #include "DefaultLevelFactory.hpp"
 #include "GRAMRLevel.hpp"

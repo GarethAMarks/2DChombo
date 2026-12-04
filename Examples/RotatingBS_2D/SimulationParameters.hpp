@@ -6,8 +6,6 @@
 #ifndef SIMULATIONPARAMETERS_HPP_
 #define SIMULATIONPARAMETERS_HPP_
 
-#undef USE_AHFINDER
-
 #include "ComplexPotential.hpp"
 #include "GRParmParse.hpp"
 #include "SimulationParametersBase.hpp"
@@ -25,8 +23,17 @@ class SimulationParameters : public SimulationParametersBase
         pp.load("G_Newton", G_Newton, 1.0);
 
         // initial data from the rotating BS solver (bs3d_cartesian.dat)
-        pp.load("rotating_bs_file", rotating_bs_file);
-        pp.load("m_azimuthal", m_azimuthal);
+        // or (kerr_test = true) a Kerr black hole with its spin along the
+        // axis, as a test of the apparent horizon finder
+        pp.load("kerr_test", kerr_test, false);
+        pp.load("kerr_mass", kerr_mass, 1.0);
+        pp.load("kerr_spin", kerr_spin, 0.0);
+        pp.load("rotating_bs_file", rotating_bs_file, std::string(""));
+        pp.load("m_azimuthal", m_azimuthal, 0);
+        // scale the scalar field (phi, Pi) of the initial data by this factor
+        // (a perturbation, e.g. to push an unstable star toward collapse;
+        // the constraints are not re-solved)
+        pp.load("phi_amplitude_factor", phi_amplitude_factor, 1.0);
         pp.load("star_center_x", star_center_x, center[0]);
 
         // potential (2DChombo convention V = mu^2 |phi|^2 + ...)
@@ -49,16 +56,27 @@ class SimulationParameters : public SimulationParametersBase
         // set the twist components to zero after every step (comparison
         // runs only: this is the twist-free approximation)
         pp.load("zero_twist", zero_twist, false);
+
+#ifdef USE_AHFINDER
+        // initial guess (coordinate radius) for the apparent horizon
+        pp.load("AH_initial_guess", AH_initial_guess, 1.0);
+#endif
     }
 
     double G_Newton;
+    bool kerr_test;
+    double kerr_mass, kerr_spin;
     std::string rotating_bs_file;
     int m_azimuthal;
+    double phi_amplitude_factor;
     double star_center_x;
     Potential::params_t potential_params;
     double tag_radius;
     std::vector<double> tag_radii;
     bool zero_twist;
+#ifdef USE_AHFINDER
+    double AH_initial_guess;
+#endif
 };
 
 #endif /* SIMULATIONPARAMETERS_HPP_ */
