@@ -25,6 +25,14 @@
 // K = gamma^ij K_ij, A_ij = chi (K_ij - gamma_ij K / 3), Theta = B = 0; the
 // lapse and shift of the stationary solution are kept.  Gamma^i must be
 // computed afterwards (GammaCartoonTwistCalculator).
+//
+// Hairy black holes (solver bh_rh > 0, header line "# black hole: bh_rh = rH"):
+// the file covers both sheets of the Einstein-Rosen bridge, r < rH being the
+// image of r > rH under r -> rH^2/r, with the signed stationary lapse.  gamma_ij
+// and K_ij grow like psi^4, psi = 1 + rH/r, toward the puncture r -> 0, so
+// they are interpolated divided by psi^4 (smooth through r = 0) and multiplied
+// back.  The evolution starts from the pre-collapsed lapse chi^(1/2) (as
+// KerrTwistInitialData); the stationary shift is kept.
 
 #include "Cell.hpp"
 #include "Coordinates.hpp"
@@ -57,6 +65,7 @@ class RotatingBSData
     };
 
     bool has_rsf = false;
+    double bh_rh = 0.; // > 0: hairy black hole (both sheets, see above)
 
     int m_azimuthal = 0;
     std::vector<double> r, theta;
@@ -81,6 +90,9 @@ class RotatingBSData
                 const auto pos = line.find(", m = ");
                 if (pos != std::string::npos)
                     m_azimuthal = std::stoi(line.substr(pos + 6));
+                const auto pbh = line.find("bh_rh = ");
+                if (pbh != std::string::npos)
+                    bh_rh = std::stod(line.substr(pbh + 8));
                 continue;
             }
             std::istringstream ss(line);
@@ -108,7 +120,8 @@ class RotatingBSData
         // the far field (g - 1 ~ M/r, K ~ J/r^3) is smooth in u up to r = inf
         // but poorly represented by cubics in r on those sparse nodes, which
         // spoils derivatives there (e.g. the ADM mass integrand)
-        r_scale = r[r.size() / 2];
+        // (black hole: the middle of the outer sheet, the second half of r)
+        r_scale = r[bh_rh > 0. ? (3 * r.size()) / 4 : r.size() / 2];
         for (double ri : r)
             u.push_back(ri / (ri + r_scale));
         const size_t Nt = rows.size() / r.size();
@@ -118,12 +131,33 @@ class RotatingBSData
             theta.push_back(rows[j][col_theta]);
         data.resize(rows.size() * NUM_COLS_USED);
         for (size_t n = 0; n < rows.size(); ++n)
+        {
+            const double p4 = psi4(rows[n][col_r]);
             for (int c = 0; c < NUM_COLS_USED; ++c)
-                data[n * NUM_COLS_USED + c] = rows[n][c];
+                data[n * NUM_COLS_USED + c] =
+                    rows[n][c] / (is_psi4_col(c) ? p4 : 1.);
+        }
         pout() << "RotatingBSData: read " << a_file
                << (has_rsf ? " (with a real scalar field)" : "") << ": " << r.size()
                << " x " << Nt << " (r x theta) points, r_max = " << r.back()
-               << ", m = " << m_azimuthal << endl;
+               << ", m = " << m_azimuthal;
+        if (bh_rh > 0.)
+            pout() << ", black hole with rH = " << bh_rh << " (r_min = "
+                   << r.front() << ")";
+        pout() << endl;
+    }
+
+    /// psi^4 with psi = 1 + rH/r (1 without a black hole)
+    double psi4(double a_r) const
+    {
+        if (bh_rh <= 0.)
+            return 1.;
+        const double psi = 1. + bh_rh / a_r;
+        return psi * psi * psi * psi;
+    }
+    static bool is_psi4_col(int c)
+    {
+        return (c >= col_gxx && c <= col_gzz) || (c >= col_Kxx && c <= col_Kzz);
     }
 
     /// shared, read-once instance per file
@@ -158,6 +192,13 @@ class RotatingBSData
                 for (int c = 0; c < NUM_COLS_USED; ++c)
                     out[c] += w * row[c];
             }
+        if (bh_rh > 0.)
+        {
+            const double p4 = psi4(a_r);
+            for (int c = 0; c < NUM_COLS_USED; ++c)
+                if (is_psi4_col(c))
+                    out[c] *= p4;
+        }
     }
 
   private:
@@ -271,7 +312,11 @@ class RotatingBSInitialData
         current_cell.store_vars(chi, c_chi);
         current_cell.store_vars(trK, c_K);
         current_cell.store_vars(0., c_Theta);
-        current_cell.store_vars(s[RotatingBSData::col_alpha], c_lapse);
+        // black hole: pre-collapsed lapse (the stationary one vanishes on the
+        // horizon and changes sign on the second sheet)
+        current_cell.store_vars(m_data->bh_rh > 0. ? std::sqrt(chi)
+                                                   : s[RotatingBSData::col_alpha],
+                                c_lapse);
         for (int a = 0; a < 3; ++a)
         {
             current_cell.store_vars(beta[a], c_shift1 + a);
@@ -296,6 +341,7 @@ class RotatingBSInitialData
     }
 
     int m_azimuthal() const { return m_data->m_azimuthal; }
+    double bh_rh() const { return m_data->bh_rh; }
 
   protected:
     std::shared_ptr<const RotatingBSData> m_data;
