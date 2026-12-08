@@ -20,6 +20,15 @@
 #include "Tensor.hpp"
 #include <cmath>
 
+// The Ricci tensor and the right-hand side are forced inline into the
+// compute classes (the compiler does not do it on its own for functions of
+// this size, and they are called once per grid point).
+#if defined(__GNUC__)
+#define CARTOONTWIST_INLINE inline __attribute__((always_inline))
+#else
+#define CARTOONTWIST_INLINE inline
+#endif
+
 namespace CartoonTwist
 {
 
@@ -40,6 +49,22 @@ template <class T> struct Vars3
     T phi, phi_Im, Pi, Pi_Im;
 #ifdef CARTOONTWIST_RSF
     T rsf, rsf_Pi; // massless real scalar field (CARTOONTWIST_RSF)
+#endif
+};
+
+/// The variables whose second derivatives enter the equations (as in
+/// GRChombo's Diff2Vars): chi, h, lapse, shift and the scalar field.  The
+/// right-hand side and the constraints only read these members of their d2
+/// argument, so they accept either this struct or a full Vars3.
+template <class T> struct Diff2Vars3
+{
+    T chi;
+    Tensor<2, T, 3> h;
+    T lapse;
+    Tensor<1, T, 3> shift;
+    T phi, phi_Im;
+#ifdef CARTOONTWIST_RSF
+    T rsf;
 #endif
 };
 
@@ -138,6 +163,30 @@ inline data_t det_sym3(const Tensor<2, data_t, 3> &h)
            h[0][2] * (h[1][0] * h[2][1] - h[1][1] * h[2][0]);
 }
 
+/// true if a < b (false for NaN); overloaded for vector types in
+/// CCZ4CartoonTwist.hpp
+inline bool all_below(const double &a, const double b) { return a < b; }
+
+/// d^(-1/3), for the enforcement of det h = 1.  pow is a scalar library call
+/// for every grid point, and the enforcement runs several times per
+/// Runge-Kutta step on all cells, where det h differs from 1 only by the
+/// error of one substep.  Near 1, Newton's iteration x -> x (4 - d x^3) / 3
+/// from x = 1 is used instead: its error e obeys e -> 2 e^2, so from
+/// |d - 1| < 0.1 (e < 0.036) four iterations reach 1e-18, i.e. the result is
+/// correct to rounding (it can differ from pow in the last bit).  Other
+/// values (and NaN) go to pow.
+template <class data_t> inline data_t inverse_cbrt(const data_t &d)
+{
+    using std::abs;
+    using std::pow;
+    if (!all_below(data_t(abs(d - 1.)), 0.1))
+        return pow(d, -1. / 3.);
+    data_t x = 1.;
+    for (int iter = 0; iter < 4; ++iter)
+        x = x * (4. - d * x * x * x) * (1. / 3.);
+    return x;
+}
+
 template <class data_t>
 inline Tensor<2, data_t, 3> inverse_sym3(const Tensor<2, data_t, 3> &h)
 {
@@ -199,11 +248,11 @@ inline void make_trace_free3(Tensor<2, data_t, 3> &T,
 
 /// Ricci tensor (and scalar) of the physical metric, with the CCZ4 Z terms;
 /// transcription of CCZ4Geometry::compute_ricci_Z for GR_SPACEDIM = 3.
-template <class data_t>
-inline void ricci3(Tensor<2, data_t, 3> &ricci_LL, data_t &ricci_scalar,
-                   const Vars3<data_t> &vars,
-                   const Vars3<Tensor<1, data_t, 3>> &d1,
-                   const Vars3<Tensor<2, data_t, 3>> &d2,
+template <class data_t, class d2_t>
+CARTOONTWIST_INLINE void ricci3(Tensor<2, data_t, 3> &ricci_LL,
+                                data_t &ricci_scalar,
+                                const Vars3<data_t> &vars,
+                   const Vars3<Tensor<1, data_t, 3>> &d1, const d2_t &d2,
                    const Tensor<2, data_t, 3> &h_UU,
                    const chris3_t<data_t> &chris,
                    const Tensor<1, data_t, 3> &Z_over_chi)
@@ -307,10 +356,9 @@ emtensor3(data_t &dVdmod_phi_sq, const Vars3<data_t> &vars,
 
 /// Full 3D right-hand side: CCZ4 + moving-puncture gauge + complex scalar.
 /// advec must hold beta^i d_i of every variable (all three directions).
-template <class data_t, class potential_t>
-inline void rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
-                 const Vars3<Tensor<1, data_t, 3>> &d1,
-                 const Vars3<Tensor<2, data_t, 3>> &d2,
+template <class data_t, class potential_t, class d2_t>
+CARTOONTWIST_INLINE void rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
+                 const Vars3<Tensor<1, data_t, 3>> &d1, const d2_t &d2,
                  const Vars3<data_t> &advec, const params_t &p,
                  const potential_t &potential)
 {
@@ -463,9 +511,13 @@ inline void rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
 
     // moving puncture gauge (MovingPunctureGauge::rhs_gauge)
     using std::pow;
+    // (pow is a scalar library call per grid point; 1+log slicing has
+    // lapse_power = 1, for which pow returns its argument exactly)
+    const data_t lapse_to_power = (p.lapse_power == 1.)
+                                      ? vars.lapse
+                                      : data_t(pow(vars.lapse, p.lapse_power));
     rhs.lapse = p.lapse_advec_coeff * advec.lapse -
-                p.lapse_coeff * pow(vars.lapse, p.lapse_power) *
-                    (vars.K - 2. * vars.Theta);
+                p.lapse_coeff * lapse_to_power * (vars.K - 2. * vars.Theta);
     FOR3D1(i)
     {
         rhs.shift[i] = p.shift_advec_coeff * advec.shift[i] +
@@ -543,11 +595,10 @@ inline void rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
 /// conventions: Ham = R + 2/3 K^2 - A_ij A^ij - 16 pi G rho,
 /// Mom_i = D^j A_ij - 2/3 d_i K - 3/2 A_ij d^j chi / chi - 8 pi G S_i;
 /// Theta is not included, as in GRChombo).
-template <class data_t, class potential_t>
+template <class data_t, class potential_t, class d2_t>
 inline void constraints3(data_t &Ham, Tensor<1, data_t, 3> &Mom,
                          emtensor3_t<data_t> &em, const Vars3<data_t> &vars,
-                         const Vars3<Tensor<1, data_t, 3>> &d1,
-                         const Vars3<Tensor<2, data_t, 3>> &d2,
+                         const Vars3<Tensor<1, data_t, 3>> &d1, const d2_t &d2,
                          const params_t &p, const potential_t &potential)
 {
     const auto h_UU = inverse_sym3(vars.h);

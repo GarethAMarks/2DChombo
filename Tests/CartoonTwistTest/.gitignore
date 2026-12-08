@@ -3,3 +3,6 @@ dump_new
 test_grchombo3d
 test_old_cartoon
 tmp_*.txt
+test_stencils
+test_adm_twist
+test_adm_old

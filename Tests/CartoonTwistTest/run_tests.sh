@@ -4,7 +4,7 @@
 cd "$(dirname "$0")"
 fail=0
 GEO=chi,h11,h12,h13,h22,h23,h33,K,A11,A12,A13,A22,A23,A33,Theta,G1,G2,G3,lapse,s1,s2,s3,B1,B2,B3
-echo "### 1. cartoon lift vs exact 3D derivatives, full RHS + constraints (twisting data)"
+echo "### 1. cartoon lift vs exact 3D derivatives, full RHS + constraints (twisting data); direct lift vs lift; inverse_cbrt vs pow"
 for f in data_m?_twist.dat data_m?_twist_consistent.dat data_m0_notwist*.dat; do
     ./test_lift $f | tail -1 || fail=1
 done
@@ -33,6 +33,8 @@ for c, exact, name in ((1, 1.0, "M"), (2, 0.7, "J")):
 sys.exit(0 if ok else 1)
 PY
 done
+echo "### 5. combined finite-difference stencils of the evolution vs FourthOrderDerivatives"
+./test_stencils | tail -1 || fail=1
 rm -f tmp_ref.txt tmp_new.txt tmp_adm.txt
 [ $fail == 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail
