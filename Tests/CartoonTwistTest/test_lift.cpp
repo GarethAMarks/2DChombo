@@ -21,7 +21,7 @@ int main(int argc, char **argv)
     p.lapse_advec_coeff = 1.; p.shift_advec_coeff = 0.5; p.eta = 0.7;
     p.lapse_power = 1.3; p.G_Newton = 0.9;
     TestPotential pot;
-    double worst = 0.;
+    double worst = 0., worst_fast = 0.;
     for (auto &tp : pts)
     {
         // ---- path A: 2D data + cartoon rules
@@ -73,6 +73,33 @@ int main(int argc, char **argv)
         pack(advB, adv);
         rhs3(rhsB, varsB, d1B, d2B, advB, p, pot);
 
+        // ---- path A': the evolution's direct lift (lift_fast) with the
+        // reduced set of second derivatives must reproduce path A exactly
+        {
+            Vars3<double> varsF, rhsF;
+            Vars3<Tensor<1, double, 3>> d1F;
+            Diff2Vars3<Tensor<2, double, 3>> d2F;
+            lift_fast(varsF, d1F, d2F, v, dx, dy, dxx, dxy, dyy, tp.y,
+                      (double)m);
+            rhs3(rhsF, varsF, d1F, d2F, advA, p, pot);
+            double a[N], f[N];
+            unpack(a, rhsA);
+            unpack(f, rhsF);
+            for (int i = 0; i < N; ++i)
+                worst_fast = std::fmax(worst_fast, std::fabs(a[i] - f[i]));
+            double HF;
+            Tensor<1, double, 3> MF;
+            emtensor3_t<double> eF;
+            double HA2;
+            Tensor<1, double, 3> MA2;
+            emtensor3_t<double> eA2;
+            constraints3(HF, MF, eF, varsF, d1F, d2F, p, pot);
+            constraints3(HA2, MA2, eA2, varsA, d1A, d2A, p, pot);
+            worst_fast = std::fmax(worst_fast, std::fabs(HF - HA2));
+            for (int k = 0; k < 3; ++k)
+                worst_fast = std::fmax(worst_fast, std::fabs(MF[k] - MA2[k]));
+        }
+
         double a[N], b[N];
         unpack(a, rhsA);
         unpack(b, rhsB);
@@ -98,7 +125,28 @@ int main(int argc, char **argv)
                     std::fabs(eB.Si[2]));
         worst = std::fmax(worst, std::fmax(maxdiff / scale, cdiff));
     }
-    std::printf("%s: m=%d worst relative difference %.2e -> %s\n", argv[1], m,
-                worst, worst < 1e-11 ? "PASS" : "FAIL");
-    return worst < 1e-11 ? 0 : 1;
+    // inverse_cbrt (Newton near 1, pow elsewhere) against pow
+    double worst_cbrt = 0.;
+    for (int i = 0; i <= 4000; ++i)
+    {
+        const double d = 0.5 + 1.5 * i / 4000.; // 0.5 ... 2, through 0.9, 1.1
+        worst_cbrt = std::fmax(worst_cbrt, std::fabs(inverse_cbrt(d) /
+                                                      std::pow(d, -1. / 3.) -
+                                                  1.));
+    }
+    for (double e : {1e-16, 1e-12, 1e-8, 1e-4, 0.0999999, 0.1, 0.1000001})
+        for (double sgn : {-1., 1.})
+        {
+            const double d = 1. + sgn * e;
+            worst_cbrt =
+                std::fmax(worst_cbrt, std::fabs(inverse_cbrt(d) /
+                                                    std::pow(d, -1. / 3.) -
+                                                1.));
+        }
+    const bool ok = worst < 1e-11 && worst_fast == 0. && worst_cbrt < 5e-16;
+    std::printf("%s: m=%d worst relative difference %.2e, lift_fast - lift "
+                "%.1e, inverse_cbrt/pow - 1 %.1e -> %s\n",
+                argv[1], m, worst, worst_fast, worst_cbrt,
+                ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
 }

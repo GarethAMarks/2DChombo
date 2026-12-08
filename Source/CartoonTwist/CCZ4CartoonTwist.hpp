@@ -48,53 +48,174 @@ make_params(const CCZ4_params_t<MovingPunctureGauge::params_t> &a_ccz4,
     return p;
 }
 
-/// Load one cell, take in-plane FD derivatives and lift them to 3D.
-/// If advec is non-null, the full 3D advection beta^i d_i of every variable
-/// is computed (upwinded in x, y; analytic in z).
-template <class data_t, class deriv_t>
-inline void load_and_lift(const Cell<data_t> &current_cell,
-                          const deriv_t &deriv, const double m,
-                          Vars3<data_t> &vars,
-                          Vars3<Tensor<1, data_t, 3>> &d1,
-                          Vars3<Tensor<2, data_t, 3>> &d2,
-                          Vars3<data_t> *advec, double &y)
+/// In-plane finite differences of all grid variables at one cell: first
+/// derivatives dx, dy; second derivatives dxx, dxy, dyy of the variables
+/// listed in diff2_vars (the other entries are not set); if adv is given,
+/// the upwinded advection shift^x d_x + shift^y d_y is added to it; if diss
+/// is given, the Kreiss-Oliger dissipation of both directions (without the
+/// factor sigma) is added to it.
+/// This version works for any derivative class with GRChombo's interface.
+template <class data_t, class deriv_t, int N>
+ALWAYS_INLINE void
+in_plane_stencils(const Cell<data_t> &current_cell, const deriv_t &deriv,
+                  const data_t (&v)[N], data_t (&dx)[N], data_t (&dy)[N],
+                  data_t (&dxx)[N], data_t (&dxy)[N], data_t (&dyy)[N],
+                  data_t (*adv)[N], data_t (*diss)[N])
 {
-    constexpr int N = NUM_CCZ4_VARS;
-    data_t v[N];
-    current_cell.load_vars(v);
-
-    Tensor<1, data_t> d1_2d[N];
-    Tensor<2, data_t> d2_2d[N];
-    FOR(dir)
-    {
-        deriv.diff1(d1_2d, current_cell, dir);
-        deriv.diff2(d2_2d, current_cell, dir);
-    }
-    deriv.mixed_diff2(d2_2d, current_cell, 1, 0);
-
-    data_t dx[N], dy[N], dxx[N], dxy[N], dyy[N];
+    const auto &ptrs = current_cell.get_box_pointers();
+    const int idx = current_cell.get_in_index();
+    const int sx = ptrs.m_in_stride[0];
+    const int sy = ptrs.m_in_stride[1];
     for (int i = 0; i < N; ++i)
     {
-        dx[i] = d1_2d[i][0];
-        dy[i] = d1_2d[i][1];
-        dxx[i] = d2_2d[i][0][0];
-        dxy[i] = d2_2d[i][0][1];
-        dyy[i] = d2_2d[i][1][1];
+        dx[i] = deriv.template diff1<data_t>(ptrs.m_in_ptr[i], idx, sx);
+        dy[i] = deriv.template diff1<data_t>(ptrs.m_in_ptr[i], idx, sy);
     }
+    for (const int i : diff2_vars)
+    {
+        dxx[i] = deriv.template diff2<data_t>(ptrs.m_in_ptr[i], idx, sx);
+        dyy[i] = deriv.template diff2<data_t>(ptrs.m_in_ptr[i], idx, sy);
+        dxy[i] =
+            deriv.template mixed_diff2<data_t>(ptrs.m_in_ptr[i], idx, sy, sx);
+    }
+    if (adv)
+    {
+        deriv.add_advection(*adv, current_cell, v[c_shift1], 0);
+        deriv.add_advection(*adv, current_cell, v[c_shift2], 1);
+    }
+    if (diss)
+    {
+        FOR(dir) { deriv.add_dissipation(*diss, current_cell, 1., dir); }
+    }
+}
+
+#ifndef CARTOONTWIST_GENERIC_STENCILS
+/// The same for FourthOrderDerivatives, with fewer operations.  For each
+/// variable and direction, the first and second derivative, the upwinded
+/// advection and the dissipation all use the same seven points; the generic
+/// version loads them four times and evaluates four to seven products for
+/// each stencil (two stencils for the advection, of which one is kept).
+/// Here the points are loaded once and combined into the sums s_k and
+/// differences a_k of the points at distance k = 1, 2, 3 on either side:
+///   d_x f       = (2/3 a_1 - 1/12 a_2) / dx
+///   d_x^2 f     = (4/3 s_1 - 1/12 s_2 - 5/2 f) / dx^2
+///   dissipation = (15/64 s_1 - 3/32 s_2 + 1/64 s_3 - 5/16 f) / dx
+///   advection   = beta C + |beta| S, with
+///        C = (7/8 a_1 - 1/4 a_2 + 1/24 a_3) / dx,
+///        S = (5/8 s_1 - 1/4 s_2 + 1/24 s_3 - 5/6 f) / dx,
+/// where C + S and C - S are GRChombo's two one-sided advection stencils
+/// (used for beta > 0 and beta <= 0).  These are the same stencils as in
+/// FourthOrderDerivatives; the results differ by rounding only.
+/// Define CARTOONTWIST_GENERIC_STENCILS to use the generic version instead.
+template <class data_t, int N>
+ALWAYS_INLINE void
+in_plane_stencils(const Cell<data_t> &current_cell,
+                  const FourthOrderDerivatives &deriv, const data_t (&v)[N],
+                  data_t (&dx)[N], data_t (&dy)[N], data_t (&dxx)[N],
+                  data_t (&dxy)[N], data_t (&dyy)[N], data_t (*adv)[N],
+                  data_t (*diss)[N])
+{
+    const auto &ptrs = current_cell.get_box_pointers();
+    const int idx = current_cell.get_in_index();
+    const int stride[2] = {ptrs.m_in_stride[0], ptrs.m_in_stride[1]};
+    const double ood = 1 / deriv.m_dx;
+    const double ood2 = 1 / (deriv.m_dx * deriv.m_dx);
+    data_t *const d1[2] = {dx, dy};
+    data_t *const d2[2] = {dxx, dyy};
+    const data_t beta[2] = {v[c_shift1], v[c_shift2]};
+    const data_t abs_beta[2] = {simd_max(beta[0], data_t(-beta[0])),
+                                simd_max(beta[1], data_t(-beta[1]))};
+
+    for (int i = 0; i < N; ++i)
+    {
+        const auto in = SIMDIFY<data_t>(ptrs.m_in_ptr[i]);
+        const data_t f = v[i];
+        for (int dir = 0; dir < 2; ++dir)
+        {
+            const int st = stride[dir];
+            const data_t m1 = in[idx - st], p1 = in[idx + st];
+            const data_t m2 = in[idx - 2 * st], p2 = in[idx + 2 * st];
+            const data_t a1 = p1 - m1, s1 = p1 + m1;
+            const data_t a2 = p2 - m2, s2 = p2 + m2;
+            d1[dir][i] = (6.66666666666666666667e-1 * a1 -
+                          8.33333333333333333333e-2 * a2) *
+                         ood;
+            d2[dir][i] = (1.33333333333333333333e+0 * s1 -
+                          8.33333333333333333333e-2 * s2 - 2.5 * f) *
+                         ood2;
+            if (adv || diss)
+            {
+                const data_t m3 = in[idx - 3 * st], p3 = in[idx + 3 * st];
+                const data_t a3 = p3 - m3, s3 = p3 + m3;
+                if (adv)
+                {
+                    const data_t C = 8.75e-1 * a1 - 2.5e-1 * a2 +
+                                     4.16666666666666666667e-2 * a3;
+                    const data_t S = 6.25e-1 * s1 - 2.5e-1 * s2 +
+                                     4.16666666666666666667e-2 * s3 -
+                                     8.33333333333333333333e-1 * f;
+                    (*adv)[i] += (beta[dir] * C + abs_beta[dir] * S) * ood;
+                }
+                if (diss)
+                {
+                    (*diss)[i] += (2.34375e-1 * s1 - 9.375e-2 * s2 +
+                                   1.5625e-2 * s3 - 3.125e-1 * f) *
+                                  ood;
+                }
+            }
+        }
+    }
+    for (const int i : diff2_vars)
+    {
+        dxy[i] = deriv.template mixed_diff2<data_t>(ptrs.m_in_ptr[i], idx,
+                                                    stride[1], stride[0]);
+    }
+}
+#endif
+
+/// Load one cell, take in-plane FD derivatives and lift them to 3D.
+/// If advec is non-null, the full 3D advection beta^i d_i of every variable
+/// is computed (upwinded in x, y; analytic in z).  If diss is non-null, the
+/// Kreiss-Oliger dissipation (without the factor sigma) is returned in it.
+/// Second derivatives are only taken of the variables of Diff2Vars3.
+template <class data_t, class deriv_t>
+ALWAYS_INLINE void load_and_lift(const Cell<data_t> &current_cell,
+                                 const deriv_t &deriv, const double m,
+                                 Vars3<data_t> &vars,
+                                 Vars3<Tensor<1, data_t, 3>> &d1,
+                                 Diff2Vars3<Tensor<2, data_t, 3>> &d2,
+                                 Vars3<data_t> *advec, double &y,
+                                 data_t (*diss)[NUM_CCZ4_VARS] = nullptr)
+{
+    constexpr int N = NUM_CCZ4_VARS;
+    // all entries that are read are set below (see uninitialised in
+    // CartoonTwistLift.hpp)
+    uninitialised<data_t[N]> v_, dx_, dy_, dxx_, dxy_, dyy_, adv_;
+    auto &v = v_.value;
+    auto &dx = dx_.value;
+    auto &dy = dy_.value;
+    auto &dxx = dxx_.value;
+    auto &dxy = dxy_.value;
+    auto &dyy = dyy_.value;
+    auto &adv = adv_.value;
+    current_cell.load_vars(v);
+
+    for (int i = 0; i < N; ++i)
+        adv[i] = 0.;
+    if (diss)
+        for (int i = 0; i < N; ++i)
+            (*diss)[i] = 0.;
+    in_plane_stencils(current_cell, deriv, v, dx, dy, dxx, dxy, dyy,
+                      advec ? &adv : nullptr, diss);
 
     Coordinates<data_t> coords(current_cell, deriv.m_dx);
     y = coords.y;
-    lift(vars, d1, d2, v, dx, dy, dxx, dxy, dyy, y, m);
+    lift_fast(vars, d1, d2, v, dx, dy, dxx, dxy, dyy, y, m);
 
     if (advec)
     {
-        data_t adv[N];
-        for (int i = 0; i < N; ++i)
-            adv[i] = 0.;
-        deriv.add_advection(adv, current_cell, v[c_shift1], 0);
-        deriv.add_advection(adv, current_cell, v[c_shift2], 1);
         add_z_advection(adv, v, v[c_shift3], y, m);
-        pack(*advec, adv);
+        for_each_slot(*advec, [&](data_t &out, const int c) { out = adv[c]; });
     }
 }
 
@@ -116,19 +237,28 @@ class CCZ4CartoonTwist
     template <class data_t> void compute(Cell<data_t> current_cell) const
     {
         using namespace CartoonTwist;
-        Vars3<data_t> vars, advec, rhs;
-        Vars3<Tensor<1, data_t, 3>> d1;
-        Vars3<Tensor<2, data_t, 3>> d2;
+        // load_and_lift sets every entry of vars, d1, d2, advec and diss,
+        // rhs3 every entry of rhs and unpack every entry of out
+        uninitialised<Vars3<data_t>> vars_, advec_, rhs_;
+        uninitialised<Vars3<Tensor<1, data_t, 3>>> d1_;
+        uninitialised<Diff2Vars3<Tensor<2, data_t, 3>>> d2_;
+        uninitialised<data_t[NUM_CCZ4_VARS]> diss_, out_;
+        auto &vars = vars_.value;
+        auto &advec = advec_.value;
+        auto &rhs = rhs_.value;
+        auto &d1 = d1_.value;
+        auto &d2 = d2_.value;
+        auto &diss = diss_.value;
+        auto &out = out_.value;
         double y;
-        load_and_lift(current_cell, m_deriv, m_m, vars, d1, d2, &advec, y);
+        load_and_lift(current_cell, m_deriv, m_m, vars, d1, d2, &advec, y,
+                      &diss);
 
         rhs3(rhs, vars, d1, d2, advec, m_params, m_potential);
 
-        data_t out[NUM_CCZ4_VARS];
         unpack(out, rhs);
-        FOR(dir) { m_deriv.add_dissipation(out, current_cell, m_sigma, dir); }
         for (int i = 0; i < NUM_CCZ4_VARS; ++i)
-            current_cell.store_vars(out[i], i);
+            current_cell.store_vars(out[i] + m_sigma * diss[i], i);
     }
 
   protected:
@@ -153,7 +283,7 @@ class GammaCartoonTwistCalculator
         using namespace CartoonTwist;
         Vars3<data_t> vars;
         Vars3<Tensor<1, data_t, 3>> d1;
-        Vars3<Tensor<2, data_t, 3>> d2;
+        Diff2Vars3<Tensor<2, data_t, 3>> d2;
         double y;
         load_and_lift(current_cell, m_deriv, m_m, vars, d1, d2,
                       (Vars3<data_t> *)nullptr, y);
@@ -167,6 +297,19 @@ class GammaCartoonTwistCalculator
     const FourthOrderDerivatives m_deriv;
     const double m_m;
 };
+
+/// CartoonTwist::all_below for vectors: true if every lane of a is below b.
+/// (In the global namespace, like simd, so that inverse_cbrt in
+/// CCZ4CartoonTwistCore.hpp finds it by argument-dependent lookup.)
+template <class t> ALWAYS_INLINE bool all_below(const simd<t> &a, const t b)
+{
+    t arr[simd_traits<t>::simd_len];
+    simd<t>::store(arr, a);
+    bool below = true;
+    for (int i = 0; i < simd_traits<t>::simd_len; ++i)
+        below &= (arr[i] < b);
+    return below;
+}
 
 /// Enforces det h = 1 and tr A = 0 (3D)
 class TraceARemovalTwist
@@ -186,7 +329,7 @@ class TraceARemovalTwist
             A[ii[n]][jj[n]] = A[jj[n]][ii[n]] = current_cell.load_vars(Ac[n]);
         }
         const data_t deth = det_sym3(h);
-        const data_t factor = pow(deth, -1. / 3.);
+        const data_t factor = inverse_cbrt(deth);
         FOR3D2(i, j) h[i][j] *= factor;
         const auto h_UU = inverse_sym3(h);
         make_trace_free3(A, h, h_UU);
@@ -221,7 +364,7 @@ class ConstraintsCartoonTwist
         using namespace CartoonTwist;
         Vars3<data_t> vars;
         Vars3<Tensor<1, data_t, 3>> d1;
-        Vars3<Tensor<2, data_t, 3>> d2;
+        Diff2Vars3<Tensor<2, data_t, 3>> d2;
         double y;
         load_and_lift(current_cell, m_deriv, m_m, vars, d1, d2,
                       (Vars3<data_t> *)nullptr, y);

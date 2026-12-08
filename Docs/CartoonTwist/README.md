@@ -228,6 +228,45 @@ derivatives errors of several per cent (the old mass at $r=200$ was 1.145 for th
 0.41 for the unstable one). Near the star the change is negligible: $Q$ changes by $10^{-7}$ and
 the initial $\|\mathcal H\|_2$ halves.
 
+### 4.3 Performance
+
+The right-hand side (`CCZ4CartoonTwist::compute`) is written for speed in a
+few places where the straightforward form was costly. None of this changes
+the equations or the stencils; results agree with the straightforward form
+to rounding.
+
+- **Direct lift.** `lift()` in `CartoonTwistLift.hpp` is the reference
+  implementation of the rules of section 3: it builds every derivative of
+  every variable through temporary copies. The evolution uses `lift_fast()`,
+  which writes the 3D structs directly and builds second derivatives only for
+  the variables whose second derivatives enter the equations (`Diff2Vars3`:
+  chi, h, lapse, shift, the scalar fields). The unit tests check that the two
+  give identical numbers.
+- **Combined stencils.** For `FourthOrderDerivatives`, `in_plane_stencils()`
+  loads the seven points of a variable along a direction once and forms the
+  first and second derivative, the upwinded advection and the Kreiss-Oliger
+  dissipation from the sums and differences of opposite points. The advection
+  is written as `beta C + |beta| S`, where `C + S` and `C - S` are the two
+  one-sided GRChombo stencils. Any other derivative class (or
+  `-DCARTOONTWIST_GENERIC_STENCILS`) uses GRChombo's own routines.
+- **No scalar `pow`.** `TraceARemovalTwist` needs `det(h)^(-1/3)` at every
+  point several times per step; `inverse_cbrt()` uses four Newton iterations
+  when `|det h - 1| < 0.1` (correct to rounding) and `pow` otherwise. The
+  lapse condition skips `pow` when `lapse_power = 1`.
+- **No zeroing of work arrays.** `simd<double>` zeroes itself on
+  construction, and the work arrays of one grid point are about 45 kB with
+  AVX-512. They are declared through `uninitialised<T>`; every entry is
+  assigned before use.
+
+Measured on one core (AVX-512, GCC 13) against the code before these
+changes: 1.7 times faster for the m = 1, 2, 3 examples (1.5 to 1.7 on four
+MPI ranks), with final states equal to about 1e-13. About half of the
+remaining time is ghost-cell filling, copies and Runge-Kutta bookkeeping in
+Chombo. That part shrinks with larger boxes: `max_box_size = 64` instead of
+32 gave a further 1.2 on the 7-level m = 3 run on one core (fewer ghost
+cells per interior cell). With many MPI ranks larger boxes leave fewer boxes
+to distribute, so this is a choice per run.
+
 ## 5. Verification
 
 `Tests/CartoonTwistTest/` (`build_tests.sh`, then `run_tests.sh`). Test data come from

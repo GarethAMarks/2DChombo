@@ -100,9 +100,14 @@ void RotatingBS2DLevel::prePlotLevel()
 void RotatingBS2DLevel::specificEvalRHS(GRLevelData &a_soln, GRLevelData &a_rhs,
                                         const double a_time)
 {
-    BoxLoops::loop(make_compute_pack(TraceARemovalTwist(), PositiveChiAndAlpha()),
-                   a_soln, a_soln, INCLUDE_GHOST_CELLS);
+    {
+        CH_TIME("RotatingBS2DLevel::specificEvalRHS::enforce");
+        BoxLoops::loop(
+            make_compute_pack(TraceARemovalTwist(), PositiveChiAndAlpha()),
+            a_soln, a_soln, INCLUDE_GHOST_CELLS);
+    }
     Potential potential(m_p.potential_params);
+    CH_TIME("RotatingBS2DLevel::specificEvalRHS::rhs");
     BoxLoops::loop(
         CCZ4CartoonTwist<Potential>(
             CartoonTwist::make_params(m_p.ccz4_params, m_p.formulation, m_p.G_Newton),
@@ -115,6 +120,7 @@ void RotatingBS2DLevel::specificEvalRHS(GRLevelData &a_soln, GRLevelData &a_rhs,
 void RotatingBS2DLevel::specificUpdateODE(GRLevelData &a_soln,
                                           const GRLevelData &a_rhs, Real a_dt)
 {
+    CH_TIME("RotatingBS2DLevel::specificUpdateODE");
     BoxLoops::loop(TraceARemovalTwist(), a_soln, a_soln, INCLUDE_GHOST_CELLS);
 }
 

@@ -27,15 +27,30 @@
 // Docs/CartoonTwist/derivations/cartoon_rules.py.
 
 #include "CCZ4CartoonTwistCore.hpp"
+#include "AlwaysInline.hpp"
 #include "CCZ4CartoonTwistUserVariables.hpp"
 
 namespace CartoonTwist
 {
 
+/// Storage for a T that is not initialised on construction.  The vector
+/// type simd<double> zeroes itself in its default constructor, so the work
+/// arrays and structs of one grid point (about 45 kB of them in the
+/// right-hand side) would be cleared and then overwritten at every point.
+/// Only use this for objects of which every entry is assigned before it is
+/// read.
+template <class T> struct uninitialised
+{
+    union {
+        T value;
+    };
+    ALWAYS_INLINE uninitialised() {}
+};
+
 /// Apply the generator L to the full array of grid variables (in place
 /// allowed: out may not alias in).  m is the azimuthal number of the scalar.
 template <class data_t, int N>
-inline void apply_L(data_t (&out)[N], const data_t (&in)[N], const double m)
+ALWAYS_INLINE void apply_L(data_t (&out)[N], const data_t (&in)[N], const double m)
 {
     for (int i = 0; i < N; ++i)
         out[i] = 0.;
@@ -202,13 +217,128 @@ inline void lift(Vars3<data_t> &vars, Vars3<Tensor<1, data_t, 3>> &d1_3d,
         }
 }
 
+/// Call f(member, grid variable index) for every slot of a Vars3
+template <class T, class F> ALWAYS_INLINE void for_each_slot(Vars3<T> &s, F f)
+{
+    static const int hidx[3][3] = {{c_h11, c_h12, c_h13},
+                                   {c_h12, c_h22, c_h23},
+                                   {c_h13, c_h23, c_h33}};
+    static const int Aidx[3][3] = {{c_A11, c_A12, c_A13},
+                                   {c_A12, c_A22, c_A23},
+                                   {c_A13, c_A23, c_A33}};
+    f(s.chi, c_chi);
+    f(s.K, c_K);
+    f(s.Theta, c_Theta);
+    f(s.lapse, c_lapse);
+    for (int i = 0; i < 3; ++i)
+    {
+        for (int j = 0; j < 3; ++j)
+        {
+            f(s.h[i][j], hidx[i][j]);
+            f(s.A[i][j], Aidx[i][j]);
+        }
+        f(s.Gamma[i], c_Gamma1 + i);
+        f(s.shift[i], c_shift1 + i);
+        f(s.B[i], c_B1 + i);
+    }
+    f(s.phi, c_phi);
+    f(s.phi_Im, c_phi_Im);
+    f(s.Pi, c_Pi);
+    f(s.Pi_Im, c_Pi_Im);
+#ifdef CARTOONTWIST_RSF
+    f(s.rsf, c_rsf);
+    f(s.rsf_Pi, c_rsf_Pi);
+#endif
+}
+
+/// Call f(member, grid variable index) for every slot of a Diff2Vars3
+template <class T, class F>
+ALWAYS_INLINE void for_each_slot(Diff2Vars3<T> &s, F f)
+{
+    static const int hidx[3][3] = {{c_h11, c_h12, c_h13},
+                                   {c_h12, c_h22, c_h23},
+                                   {c_h13, c_h23, c_h33}};
+    f(s.chi, c_chi);
+    f(s.lapse, c_lapse);
+    for (int i = 0; i < 3; ++i)
+    {
+        for (int j = 0; j < 3; ++j)
+            f(s.h[i][j], hidx[i][j]);
+        f(s.shift[i], c_shift1 + i);
+    }
+    f(s.phi, c_phi);
+    f(s.phi_Im, c_phi_Im);
+#ifdef CARTOONTWIST_RSF
+    f(s.rsf, c_rsf);
+#endif
+}
+
+/// The grid variables with a slot in Diff2Vars3
+static const int diff2_vars[] = {c_chi,    c_h11,    c_h12,    c_h13,   c_h22,
+                                 c_h23,    c_h33,    c_lapse,  c_shift1,
+                                 c_shift2, c_shift3, c_phi,    c_phi_Im
+#ifdef CARTOONTWIST_RSF
+                                 ,
+                                 c_rsf
+#endif
+};
+
+/// Same rules as lift(), for the evolution: the 3D structs are filled
+/// directly (lift() goes through a temporary copy of every variable for
+/// every derivative direction, which costs more than the equations
+/// themselves), and second derivatives are only built for the variables of
+/// Diff2Vars3, so dxx, dxy, dyy need only be set for diff2_vars.  The
+/// arithmetic of each entry is the same as in lift().
+template <class data_t, int N>
+ALWAYS_INLINE void
+lift_fast(Vars3<data_t> &vars, Vars3<Tensor<1, data_t, 3>> &d1_3d,
+          Diff2Vars3<Tensor<2, data_t, 3>> &d2_3d, const data_t (&v)[N],
+          const data_t (&dx)[N], const data_t (&dy)[N],
+          const data_t (&dxx)[N], const data_t (&dxy)[N],
+          const data_t (&dyy)[N], const double y, const double m)
+{
+    const double oy = 1. / y;
+    const double oy2 = oy * oy;
+
+    uninitialised<data_t[N]> Lv_, LLv_, Ldx_, Ldy_; // set by apply_L
+    auto &Lv = Lv_.value;
+    auto &LLv = LLv_.value;
+    auto &Ldx = Ldx_.value;
+    auto &Ldy = Ldy_.value;
+    apply_L(Lv, v, m);
+    apply_L(LLv, Lv, m);
+    apply_L(Ldx, dx, m);
+    apply_L(Ldy, dy, m);
+
+    for_each_slot(vars, [&](data_t &out, const int c) { out = v[c]; });
+    for_each_slot(d1_3d, [&](Tensor<1, data_t, 3> &out, const int c) {
+        out[0] = dx[c];
+        out[1] = dy[c];
+        out[2] = Lv[c] * oy;
+    });
+    for_each_slot(d2_3d, [&](Tensor<2, data_t, 3> &out, const int c) {
+        const data_t dxz = Ldx[c] * oy;
+        const data_t dyz = Ldy[c] * oy - Lv[c] * oy2;
+        out[0][0] = dxx[c];
+        out[0][1] = dxy[c];
+        out[0][2] = dxz;
+        out[1][0] = dxy[c];
+        out[1][1] = dyy[c];
+        out[1][2] = dyz;
+        out[2][0] = dxz;
+        out[2][1] = dyz;
+        out[2][2] = LLv[c] * oy2 + dy[c] * oy;
+    });
+}
+
 /// Out-of-plane part of the advection, beta^z d_z F = beta^z L F / y
 template <class data_t, int N>
 inline void add_z_advection(data_t (&advec)[N], const data_t (&v)[N],
                             const data_t &shift_z, const double y,
                             const double m)
 {
-    data_t Lv[N];
+    uninitialised<data_t[N]> Lv_; // set by apply_L
+    auto &Lv = Lv_.value;
     apply_L(Lv, v, m);
     for (int i = 0; i < N; ++i)
         advec[i] += shift_z * Lv[i] / y;
