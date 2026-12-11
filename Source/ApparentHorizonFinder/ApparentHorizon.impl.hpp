@@ -1757,7 +1757,7 @@ void ApparentHorizon<SurfaceGeometry, AHFunction>::calculate_ah_quantities(
     MPI_Allreduce(&integral_area, &area, 1, MPI_DOUBLE, MPI_SUM,
                   Chombo_MPI::comm);
 #if GR_SPACEDIM == 3
-    MPI_Allreduce(&integrals_P, &P, GR_SPACEDIM, MPI_DOUBLE, MPI_SUM,
+    MPI_Allreduce(&integrals_P, &P, CH_SPACEDIM, MPI_DOUBLE, MPI_SUM,
                   Chombo_MPI::comm);
 #if CH_SPACEDIM == 3
     MPI_Allreduce(&integrals_J, &J, GR_SPACEDIM, MPI_DOUBLE, MPI_SUM,
