@@ -36,10 +36,15 @@ namespace CartoonTwist
 
 struct cpbc_params_t
 {
-    /// 0: the radial direction from the centre is used as the normal on all
-    /// faces (no special treatment of the edges of the box, exact for
-    /// spherical waves); 1: the normal of the face (sum of both on an edge)
-    int normal_mode = 0;
+    /// 1: the normal of the face (sum of both in a corner cell); 0: the
+    /// radial direction from the centre on all faces (exact for spherical
+    /// waves, but a normal oblique to the face is numerically unstable)
+    int normal_mode = 1;
+    /// 1: the cells within corner_width cells of two faces use a plain
+    /// outgoing condition on all variables (needed for stability); 0: they
+    /// use the same conditions as the faces
+    int corner_mode = 1;
+    int corner_width = 1;
     /// 1: the longitudinal shift condition accounts for the part of the
     /// shift that is driven by the outgoing lapse wave (recommended);
     /// 0: plain outgoing condition
@@ -59,6 +64,10 @@ struct cpbc_params_t
     /// speed of the outgoing condition on the scalar field momentum
     double matter_speed = 1.;
     int debug_A_mix = 0;
+    /// coefficient c of the dissipation c dx d_T^2 A_ij along the boundary
+    /// (applied by the compute class CPBoundaryRHS); needed for stability,
+    /// see Docs/cpbc/README.md
+    double tangential_dissipation = 0.6;
 };
 
 /// d_k of Gamma~^i = h^lm h^in Gamma_nlm computed from the metric

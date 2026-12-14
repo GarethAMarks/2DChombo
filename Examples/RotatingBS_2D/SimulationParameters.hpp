@@ -70,7 +70,9 @@ class SimulationParameters : public SimulationParametersBase
 
         // constraint preserving boundaries (hi_boundary / lo_boundary = 5),
         // see Docs/cpbc/README.md and CPBoundaryRHS.hpp
-        pp.load("cpbc_normal_mode", cpbc_params.normal_mode, 0);
+        pp.load("cpbc_normal_mode", cpbc_params.normal_mode, 1);
+        pp.load("cpbc_corner_mode", cpbc_params.corner_mode, 1);
+        pp.load("cpbc_corner_width", cpbc_params.corner_width, 1);
         pp.load("cpbc_shift_mode", cpbc_params.shift_mode, 1);
         pp.load("cpbc_lapse_tangential", cpbc_params.lapse_tangential, 0.);
         pp.load("cpbc_theta_falloff", cpbc_params.theta_falloff, 1.);
@@ -80,6 +82,8 @@ class SimulationParameters : public SimulationParametersBase
         pp.load("cpbc_sommerfeld_A", cpbc_params.sommerfeld_A, false);
         pp.load("cpbc_matter_speed", cpbc_params.matter_speed, 1.);
         pp.load("cpbc_debug_A_mix", cpbc_params.debug_A_mix, 0);
+        pp.load("cpbc_tangential_dissipation",
+                cpbc_params.tangential_dissipation, 0.6);
         pp.load("cpbc_allow_refined_boundary", cpbc_allow_refined_boundary,
                 false);
 

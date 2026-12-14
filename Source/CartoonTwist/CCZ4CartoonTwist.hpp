@@ -317,6 +317,48 @@ class CPBoundaryRHS
         const double x = (iv[0] + 0.5) * m_deriv.m_dx - m_center[0];
         const double yc = y - m_center[1];
         const double r = std::sqrt(x * x + yc * yc);
+        // distance (in cells) to the nearest face of this type, per direction
+        int dist[CH_SPACEDIM];
+        int num_faces = 0;
+        FOR(dir)
+        {
+            dist[dir] = 1000000;
+            if (m_is_cp_face[dir][0])
+                dist[dir] = iv[dir] - m_domain_box.smallEnd(dir);
+            if (m_is_cp_face[dir][1])
+                dist[dir] =
+                    std::min(dist[dir], m_domain_box.bigEnd(dir) - iv[dir]);
+            num_faces += (dist[dir] == 0);
+        }
+        bool near_corner = true;
+        FOR(dir) near_corner &= (dist[dir] < m_cpbc_params.corner_width);
+
+        if (m_cpbc_params.corner_mode == 1 && near_corner)
+        {
+            // Corner of two faces: the boundary right-hand side with either
+            // normal is unstable there (Docs/cpbc/README.md).  Plain
+            // outgoing condition on every variable along the radial
+            // direction instead, as in the Sommerfeld boundary.
+            const auto &bp = current_cell.get_box_pointers();
+            const int idx = current_cell.get_in_index();
+            const double s[2] = {x / r, yc / r};
+            for (int i = 0; i < NUM_CCZ4_VARS; ++i)
+            {
+                const double *a = bp.m_in_ptr[i];
+                const double asymptotic =
+                    (i == c_chi || i == c_h11 || i == c_h22 || i == c_h33 ||
+                     i == c_lapse)
+                        ? 1.
+                        : 0.;
+                double value = -(a[idx] - asymptotic) / r;
+                FOR(dir)
+                value -= s[dir] * m_deriv.template diff1<double>(
+                                      a, idx, bp.m_in_stride[dir]);
+                current_cell.store_vars(value + m_sigma * diss[i], i);
+            }
+            return;
+        }
+
         Tensor<1, data_t, 3> normal;
         normal[0] = x;
         normal[1] = yc;
@@ -324,21 +366,57 @@ class CPBoundaryRHS
         if (m_cpbc_params.normal_mode == 1)
         {
             FOR(dir)
-            {
-                normal[dir] = 0.;
-                if (m_is_cp_face[dir][0] &&
-                    iv[dir] == m_domain_box.smallEnd(dir))
-                    normal[dir] = -1.;
-                if (m_is_cp_face[dir][1] && iv[dir] == m_domain_box.bigEnd(dir))
-                    normal[dir] = 1.;
-            }
+            normal[dir] = (dist[dir] != 0)
+                              ? 0.
+                              : ((iv[dir] == m_domain_box.smallEnd(dir) &&
+                                  m_is_cp_face[dir][0])
+                                     ? -1.
+                                     : 1.);
         }
         cpbc_rhs3(rhs, vars, d1, d2, advec, normal, r, m_params, m_cpbc_params,
                   m_potential);
 
         unpack(out, rhs);
         for (int i = 0; i < NUM_CCZ4_VARS; ++i)
-            current_cell.store_vars(out[i] + m_sigma * diss[i], i);
+            out[i] += m_sigma * diss[i];
+
+        // Dissipation of A_ij along the boundary (second order,
+        // c dx d_T^2 A_ij).  The static gauge modes h_ij = d_i d_j f with
+        // harmonic f are a double zero of the continuum problem; the
+        // truncation error of the one-sided boundary stencils splits it
+        // into a growing and a decaying mode unless A_ij is damped
+        // (Docs/cpbc/README.md, semidiscrete.py).
+        // (not in a corner cell, where the stencil along either face is
+        // one-sided and anti-diffusive)
+        if (m_cpbc_params.tangential_dissipation != 0. && num_faces == 1)
+        {
+            const auto &bp = current_cell.get_box_pointers();
+            const int idx = current_cell.get_in_index();
+            FOR(dir)
+            {
+                const bool on_face =
+                    (m_is_cp_face[dir][0] &&
+                     iv[dir] == m_domain_box.smallEnd(dir)) ||
+                    (m_is_cp_face[dir][1] &&
+                     iv[dir] == m_domain_box.bigEnd(dir));
+                if (!on_face)
+                    continue;
+                FOR(tdir)
+                {
+                    if (tdir == dir)
+                        continue;
+                    const int st = bp.m_in_stride[tdir];
+                    for (int i = c_A11; i <= c_A33; ++i)
+                    {
+                        const double *a = bp.m_in_ptr[i] + idx;
+                        out[i] += m_cpbc_params.tangential_dissipation *
+                                  (a[st] - 2. * a[0] + a[-st]) / m_deriv.m_dx;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < NUM_CCZ4_VARS; ++i)
+            current_cell.store_vars(out[i], i);
     }
 
   protected:
