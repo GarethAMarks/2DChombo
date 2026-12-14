@@ -35,6 +35,7 @@ BoundaryConditions::params_t::params_t()
     vars_parity_diagnostic.fill(BoundaryConditions::EXTRAPOLATING_BC);
     vars_asymptotic_values.fill(0.0);
     sommerfeld_falloff_correction = false;
+    sommerfeld_background_subtraction = false;
     vars_falloff_power.fill(3.0);
     vars_sommerfeld_speed.fill(1.0);
     extrapolation_order = 1;
@@ -172,6 +173,11 @@ void BoundaryConditions::params_t::read_params(GRParmParse &pp)
         // optional: falloff correction and wave speeds (see the header)
         pp.load("sommerfeld_falloff_correction", sommerfeld_falloff_correction,
                 false);
+        pp.load("sommerfeld_background_subtraction",
+                sommerfeld_background_subtraction, false);
+        if (sommerfeld_background_subtraction && sommerfeld_falloff_correction)
+            MayDay::Error("sommerfeld_background_subtraction and "
+                          "sommerfeld_falloff_correction cannot both be set");
         double falloff_power;
         pp.load("sommerfeld_falloff_power", falloff_power, 3.0);
         vars_falloff_power.fill(falloff_power);

@@ -85,6 +85,12 @@ class BoundaryConditions
         /// fields that do not fall off as 1/r (e.g. A_ij ~ J/r^3).
         bool sommerfeld_falloff_correction;
         std::array<double, NUM_VARS> vars_falloff_power;
+        /// Sommerfeld: apply the radiative operator to the difference from
+        /// the state each level was first evolved from (the initial data),
+        /// so that a stationary initial state of any falloff satisfies the
+        /// condition exactly while the absorbing property is kept. The
+        /// subtraction itself is done in GRAMRLevel::evalRHS.
+        bool sommerfeld_background_subtraction;
         /// Sommerfeld: wave speed for each variable (default 1)
         std::array<double, NUM_VARS> vars_sommerfeld_speed;
         std::map<int, int> mixed_bc_vars_map;

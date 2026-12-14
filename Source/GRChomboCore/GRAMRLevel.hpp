@@ -214,6 +214,11 @@ class GRAMRLevel : public AMRLevel, public InterpSource<>
     GRLevelData m_state_old; //!< the solution at the old time
     GRLevelData m_state_new; //!< the solution at the new time
     GRLevelData m_state_diagnostics;
+    //! Sommerfeld background subtraction: the radiative operator applied to
+    //! the state this level's grids were first evolved from, in the boundary
+    //! ghost cells (zero elsewhere)
+    GRLevelData m_boundary_source;
+    bool m_boundary_source_defined = false;
     Real m_dx; //!< grid spacing
     double m_restart_time;
 

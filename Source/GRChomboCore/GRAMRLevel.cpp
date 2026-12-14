@@ -927,6 +927,23 @@ void GRAMRLevel::evalRHS(GRLevelData &rhs, GRLevelData &soln,
 
     fillBdyGhosts(soln);
 
+    // Sommerfeld background subtraction: on the first call after the grids
+    // of this level were defined, keep the radiative operator of the current
+    // state (the initial data at t = 0; the current state after a restart
+    // or a regrid, which is then only approximately the stationary part)
+    const bool subtract_background =
+        m_p.boundary_params.sommerfeld_boundaries_exist &&
+        m_p.boundary_params.sommerfeld_background_subtraction;
+    if (subtract_background && !m_boundary_source_defined)
+    {
+        m_boundary_source.define(m_grids, NUM_VARS,
+                                 m_num_ghosts * IntVect::Unit);
+        m_boundary_source.setVal(0.);
+        m_boundaries.fill_rhs_boundaries(Side::Lo, soln, m_boundary_source);
+        m_boundaries.fill_rhs_boundaries(Side::Hi, soln, m_boundary_source);
+        m_boundary_source_defined = true;
+    }
+
     specificEvalRHS(soln, rhs, time); // Call the problem specific rhs
 
     // evolution of the boundaries according to conditions
@@ -934,6 +951,9 @@ void GRAMRLevel::evalRHS(GRLevelData &rhs, GRLevelData &soln,
     {
         m_boundaries.fill_rhs_boundaries(Side::Lo, soln, rhs);
         m_boundaries.fill_rhs_boundaries(Side::Hi, soln, rhs);
+        // the source is zero outside the boundary ghost cells
+        if (subtract_background)
+            rhs.plus(m_boundary_source, -1.0, m_grown_grids);
     }
 }
 
@@ -1096,6 +1116,8 @@ void GRAMRLevel::defineExchangeCopier(const DisjointBoxLayout &a_level_grids)
 
     IntVect iv_ghosts = m_num_ghosts * IntVect::Unit;
     m_exchange_copier.exchangeDefine(m_grown_grids, iv_ghosts);
+    // new grids: the Sommerfeld background source has to be recomputed
+    m_boundary_source_defined = false;
 }
 
 void GRAMRLevel::printProgress(const std::string &from) const
