@@ -78,6 +78,15 @@ class BoundaryConditions
         std::array<int, NUM_DIAGNOSTIC_VARS>
             vars_parity_diagnostic; /* needed only in AMRInterpolator */
         std::array<double, NUM_VARS> vars_asymptotic_values;
+        /// Sommerfeld: add the part of the bulk rhs that the radiative
+        /// operator does not account for, taken from the nearest cell inside
+        /// the domain and continued outwards as 1/r^power (as NewRad in the
+        /// Einstein Toolkit). Makes the condition consistent with stationary
+        /// fields that do not fall off as 1/r (e.g. A_ij ~ J/r^3).
+        bool sommerfeld_falloff_correction;
+        std::array<double, NUM_VARS> vars_falloff_power;
+        /// Sommerfeld: wave speed for each variable (default 1)
+        std::array<double, NUM_VARS> vars_sommerfeld_speed;
         std::map<int, int> mixed_bc_vars_map;
         int extrapolation_order;
         params_t(); // sets the defaults
@@ -190,9 +199,16 @@ class BoundaryConditions
     /// write out mixed conditions
     static void write_mixed_conditions(int idir, const params_t &a_params);
 
+    /// a_valid_box: the box whose bulk rhs is already in rhs_box (needed for
+    /// the falloff correction), or nullptr for the plain condition
     void fill_sommerfeld_cell(FArrayBox &rhs_box, const FArrayBox &soln_box,
                               const IntVect iv,
-                              const std::vector<int> &sommerfeld_comps) const;
+                              const std::vector<int> &sommerfeld_comps,
+                              const Box *a_valid_box = nullptr) const;
+
+    /// the radiative operator -v (x^i/r d_i f + (f - f_0)/r) at cell iv
+    double sommerfeld_operator(const FArrayBox &soln_box, const IntVect &iv,
+                               const int icomp, double &a_radius) const;
 
     void fill_extrapolating_cell(FArrayBox &out_box, const IntVect iv,
                                  const Side::LoHiSide a_side, const int dir,

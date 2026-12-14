@@ -11,6 +11,7 @@
 // Other includes
 #include "BoundaryConditions.hpp"
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <map>
 #include <numeric>
@@ -33,6 +34,9 @@ BoundaryConditions::params_t::params_t()
     vars_parity.fill(BoundaryConditions::UNDEFINED);
     vars_parity_diagnostic.fill(BoundaryConditions::EXTRAPOLATING_BC);
     vars_asymptotic_values.fill(0.0);
+    sommerfeld_falloff_correction = false;
+    vars_falloff_power.fill(3.0);
+    vars_sommerfeld_speed.fill(1.0);
     extrapolation_order = 1;
 }
 
@@ -164,6 +168,32 @@ void BoundaryConditions::params_t::read_params(GRParmParse &pp)
         else
         {
             pp.load("vars_asymptotic_values", vars_asymptotic_values);
+        }
+        // optional: falloff correction and wave speeds (see the header)
+        pp.load("sommerfeld_falloff_correction", sommerfeld_falloff_correction,
+                false);
+        double falloff_power;
+        pp.load("sommerfeld_falloff_power", falloff_power, 3.0);
+        vars_falloff_power.fill(falloff_power);
+        if (pp.contains("num_falloff_vars"))
+        {
+            int num_values = 0;
+            std::vector<std::pair<int, VariableType>> falloff_vars;
+            load_vars_to_vector(pp, "falloff_vars", "num_falloff_vars",
+                                falloff_vars, num_values);
+            load_values_to_array(pp, "falloff_powers", falloff_vars,
+                                 vars_falloff_power, falloff_power);
+        }
+        if (pp.contains("num_sommerfeld_speed_vars"))
+        {
+            int num_values = 0;
+            std::vector<std::pair<int, VariableType>> speed_vars;
+            load_vars_to_vector(pp, "sommerfeld_speed_vars",
+                                "num_sommerfeld_speed_vars", speed_vars,
+                                num_values);
+            const double default_speed = 1.0;
+            load_values_to_array(pp, "sommerfeld_speeds", speed_vars,
+                                 vars_sommerfeld_speed, default_speed);
         }
     }
     if (extrapolating_boundaries_exist)
@@ -509,6 +539,9 @@ void BoundaryConditions::fill_boundary_cells_dir(
         DataIndex dind = dit[ibox];
         FArrayBox &out_box = a_out[dind];
         const FArrayBox &soln_box = a_soln[dind];
+        // the bulk rhs is known in the valid cells of this box only
+        const Box valid_box = a_out.disjointBoxLayout()[dind];
+        const Box *rhs_valid_box = filling_rhs ? &valid_box : nullptr;
         Box this_box = out_box.box();
         IntVect offset_lo = -this_box.smallEnd() + m_domain_box.smallEnd();
         IntVect offset_hi = +this_box.bigEnd() - m_domain_box.bigEnd();
@@ -540,7 +573,8 @@ void BoundaryConditions::fill_boundary_cells_dir(
             // Sommerfeld is outgoing radiation - only applies to rhs
             case SOMMERFELD_BC:
             {
-                fill_sommerfeld_cell(out_box, soln_box, iv, comps_vector);
+                fill_sommerfeld_cell(out_box, soln_box, iv, comps_vector,
+                                     rhs_valid_box);
                 break;
             }
             // Enforce a reflective symmetry in some direction
@@ -564,7 +598,8 @@ void BoundaryConditions::fill_boundary_cells_dir(
                 if (filling_rhs)
                 {
                     fill_sommerfeld_cell(out_box, soln_box, iv,
-                                         sommerfeld_comps_vector);
+                                         sommerfeld_comps_vector,
+                                         rhs_valid_box);
                 }
                 break;
             }
@@ -578,72 +613,110 @@ void BoundaryConditions::fill_boundary_cells_dir(
 
 void BoundaryConditions::fill_sommerfeld_cell(
     FArrayBox &rhs_box, const FArrayBox &soln_box, const IntVect iv,
-    const std::vector<int> &sommerfeld_comps) const
+    const std::vector<int> &sommerfeld_comps, const Box *a_valid_box) const
 {
     // assumes an asymptotic value + radial waves and permits them
     // to exit grid with minimal reflections
+
+    // Falloff correction: the radiative operator alone is only consistent
+    // with f = f_0 + u(r - v t)/r. A stationary field falling off as 1/r^p,
+    // p > 1, is driven by it at the boundary. The bulk rhs at the nearest
+    // cell inside the domain says how much of d_t f the operator misses
+    // there; that part is continued outwards as 1/r^power.
+    bool correct = false;
+    IntVect iv_in = iv;
+    if (m_params.sommerfeld_falloff_correction && a_valid_box != nullptr)
+    {
+        FOR(idir)
+        {
+            iv_in[idir] =
+                std::min(std::max(iv[idir], m_domain_box.smallEnd(idir)),
+                         m_domain_box.bigEnd(idir));
+        }
+        correct = a_valid_box->contains(iv_in);
+    }
+
+    // Apply Sommerfeld BCs to each variable in sommerfeld_comps
+    for (int icomp : sommerfeld_comps)
+    {
+        double radius;
+        double rhs = sommerfeld_operator(soln_box, iv, icomp, radius);
+        if (correct)
+        {
+            double radius_in;
+            const double rhs_in =
+                sommerfeld_operator(soln_box, iv_in, icomp, radius_in);
+            rhs += (rhs_box(iv_in, icomp) - rhs_in) *
+                   pow(radius_in / radius, m_params.vars_falloff_power[icomp]);
+        }
+        rhs_box(iv, icomp) = rhs;
+    }
+}
+
+double BoundaryConditions::sommerfeld_operator(const FArrayBox &soln_box,
+                                               const IntVect &iv,
+                                               const int icomp,
+                                               double &a_radius) const
+{
     // get real position on the grid
     RealVect loc(iv + 0.5 * RealVect::Unit);
     loc *= m_dx;
     loc -= m_center;
     double radius_squared = 0.0;
     FOR(i) { radius_squared += loc[i] * loc[i]; }
-    double radius = sqrt(radius_squared);
+    const double radius = sqrt(radius_squared);
+    a_radius = radius;
     IntVect lo_local_offset = iv - soln_box.smallEnd();
     IntVect hi_local_offset = soln_box.bigEnd() - iv;
 
-    // Apply Sommerfeld BCs to each variable in sommerfeld_comps
-    for (int icomp : sommerfeld_comps)
+    double rhs = 0.0;
+    FOR(idir2)
     {
-        rhs_box(iv, icomp) = 0.0;
-        FOR(idir2)
+        IntVect iv_offset1 = iv;
+        IntVect iv_offset2 = iv;
+        double d1;
+        // bit of work to get the right stencils for near
+        // the edges of the domain, only using second order
+        // stencils for now
+        if (lo_local_offset[idir2] < 1)
         {
-            IntVect iv_offset1 = iv;
-            IntVect iv_offset2 = iv;
-            double d1;
-            // bit of work to get the right stencils for near
-            // the edges of the domain, only using second order
-            // stencils for now
-            if (lo_local_offset[idir2] < 1)
-            {
-                // near lo end
-                iv_offset1[idir2] += +1;
-                iv_offset2[idir2] += +2;
-                d1 = 1.0 / m_dx *
-                     (-1.5 * soln_box(iv, icomp) +
-                      2.0 * soln_box(iv_offset1, icomp) -
-                      0.5 * soln_box(iv_offset2, icomp));
-            }
-            else if (hi_local_offset[idir2] < 1)
-            {
-                // near hi end
-                iv_offset1[idir2] += -1;
-                iv_offset2[idir2] += -2;
-                d1 = 1.0 / m_dx *
-                     (+1.5 * soln_box(iv, icomp) -
-                      2.0 * soln_box(iv_offset1, icomp) +
-                      0.5 * soln_box(iv_offset2, icomp));
-            }
-            else
-            {
-                // normal case
-                iv_offset1[idir2] += +1;
-                iv_offset2[idir2] += -1;
-                d1 =
-                    0.5 / m_dx *
-                    (soln_box(iv_offset1, icomp) - soln_box(iv_offset2, icomp));
-            }
-
-            // for each direction add dphidx * x^i / r
-            rhs_box(iv, icomp) += -d1 * loc[idir2] / radius;
+            // near lo end
+            iv_offset1[idir2] += +1;
+            iv_offset2[idir2] += +2;
+            d1 = 1.0 / m_dx *
+                 (-1.5 * soln_box(iv, icomp) +
+                  2.0 * soln_box(iv_offset1, icomp) -
+                  0.5 * soln_box(iv_offset2, icomp));
+        }
+        else if (hi_local_offset[idir2] < 1)
+        {
+            // near hi end
+            iv_offset1[idir2] += -1;
+            iv_offset2[idir2] += -2;
+            d1 = 1.0 / m_dx *
+                 (+1.5 * soln_box(iv, icomp) -
+                  2.0 * soln_box(iv_offset1, icomp) +
+                  0.5 * soln_box(iv_offset2, icomp));
+        }
+        else
+        {
+            // normal case
+            iv_offset1[idir2] += +1;
+            iv_offset2[idir2] += -1;
+            d1 = 0.5 / m_dx *
+                 (soln_box(iv_offset1, icomp) - soln_box(iv_offset2, icomp));
         }
 
-        // asymptotic values - these need to have been set in
-        // the params file
-        rhs_box(iv, icomp) +=
-            (m_params.vars_asymptotic_values[icomp] - soln_box(iv, icomp)) /
-            radius;
+        // for each direction add dphidx * x^i / r
+        rhs += -d1 * loc[idir2] / radius;
     }
+
+    // asymptotic values - these need to have been set in
+    // the params file
+    rhs += (m_params.vars_asymptotic_values[icomp] - soln_box(iv, icomp)) /
+           radius;
+
+    return m_params.vars_sommerfeld_speed[icomp] * rhs;
 }
 
 void BoundaryConditions::fill_reflective_cell(
