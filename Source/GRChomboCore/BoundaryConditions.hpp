@@ -43,7 +43,13 @@ class BoundaryConditions
         SOMMERFELD_BC,
         REFLECTIVE_BC,
         EXTRAPOLATING_BC,
-        MIXED_BC
+        MIXED_BC,
+        /// The ghost cells are filled by polynomial extrapolation of the
+        /// solution along the direction of the boundary (after every
+        /// Runge-Kutta substep), and the example replaces the right-hand
+        /// side in the outermost cells of the domain by constraint
+        /// preserving conditions (Source/CartoonTwist/CPBoundaryRHS.hpp).
+        CONSTRAINT_PRESERVING_BC
     };
 
     /// enum for possible parity states
@@ -73,6 +79,10 @@ class BoundaryConditions
         bool sommerfeld_boundaries_exist;
         bool extrapolating_boundaries_exist;
         bool mixed_boundaries_exist;
+        bool constraint_preserving_boundaries_exist;
+        /// number of points of the extrapolation into the ghost cells of
+        /// CONSTRAINT_PRESERVING_BC boundaries (4 = cubic)
+        int cpbc_extrapolation_order;
 
         std::array<int, NUM_VARS> vars_parity;
         std::array<int, NUM_DIAGNOSTIC_VARS>
@@ -220,6 +230,12 @@ class BoundaryConditions
                                  const Side::LoHiSide a_side, const int dir,
                                  const std::vector<int> &extrapolating_comps,
                                  const int order = 1) const;
+
+    /// Lagrange extrapolation along dir from the last `order` cells inside
+    /// the domain
+    void fill_polynomial_extrapolating_cell(
+        FArrayBox &out_box, const IntVect iv, const Side::LoHiSide a_side,
+        const int dir, const std::vector<int> &comps, const int order) const;
 
     void fill_reflective_cell(
         FArrayBox &out_box, const IntVect iv, const Side::LoHiSide a_side,

@@ -31,6 +31,10 @@ BoundaryConditions::params_t::params_t()
     boundary_rhs_enforced = false;
     reflective_boundaries_exist = false;
     sommerfeld_boundaries_exist = false;
+    extrapolating_boundaries_exist = false;
+    mixed_boundaries_exist = false;
+    constraint_preserving_boundaries_exist = false;
+    cpbc_extrapolation_order = 4;
     vars_parity.fill(BoundaryConditions::UNDEFINED);
     vars_parity_diagnostic.fill(BoundaryConditions::EXTRAPOLATING_BC);
     vars_asymptotic_values.fill(0.0);
@@ -84,6 +88,12 @@ void BoundaryConditions::params_t::set_hi_boundary(
                 extrapolating_boundaries_exist = true;
                 mixed_boundaries_exist = true;
             }
+            else if (hi_boundary[idir] == CONSTRAINT_PRESERVING_BC)
+            {
+                boundary_rhs_enforced = true;
+                boundary_solution_enforced = true;
+                constraint_preserving_boundaries_exist = true;
+            }
         }
     }
 }
@@ -118,6 +128,12 @@ void BoundaryConditions::params_t::set_lo_boundary(
                 sommerfeld_boundaries_exist = true;
                 extrapolating_boundaries_exist = true;
                 mixed_boundaries_exist = true;
+            }
+            else if (lo_boundary[idir] == CONSTRAINT_PRESERVING_BC)
+            {
+                boundary_rhs_enforced = true;
+                boundary_solution_enforced = true;
+                constraint_preserving_boundaries_exist = true;
             }
         }
     }
@@ -205,6 +221,12 @@ void BoundaryConditions::params_t::read_params(GRParmParse &pp)
     if (extrapolating_boundaries_exist)
     {
         pp.load("extrapolation_order", extrapolation_order, 1);
+    }
+    if (constraint_preserving_boundaries_exist)
+    {
+        pp.load("cpbc_extrapolation_order", cpbc_extrapolation_order, 4);
+        if (cpbc_extrapolation_order < 1 || cpbc_extrapolation_order > 6)
+            MayDay::Error("cpbc_extrapolation_order must be 1 to 6");
     }
     if (mixed_boundaries_exist)
     {
@@ -342,7 +364,9 @@ void BoundaryConditions::write_boundary_conditions(const params_t &a_params)
                                            {SOMMERFELD_BC, "Sommerfeld"},
                                            {REFLECTIVE_BC, "Reflective"},
                                            {EXTRAPOLATING_BC, "Extrapolating"},
-                                           {MIXED_BC, "Mixed"}};
+                                           {MIXED_BC, "Mixed"},
+                                           {CONSTRAINT_PRESERVING_BC,
+                                            "Constraint preserving"}};
     FOR(idir)
     {
         if (!a_params.is_periodic[idir])
@@ -470,7 +494,8 @@ void BoundaryConditions::fill_solution_boundaries(const Side::LoHiSide a_side,
             // but tell it we are not filling the rhs for mixed condition
             if ((boundary_condition == REFLECTIVE_BC) ||
                 (boundary_condition == EXTRAPOLATING_BC) ||
-                (boundary_condition == MIXED_BC))
+                (boundary_condition == MIXED_BC) ||
+                (boundary_condition == CONSTRAINT_PRESERVING_BC))
             {
                 const bool filling_rhs = false;
                 fill_boundary_cells_dir(a_side, a_state, a_state, idir,
@@ -607,6 +632,16 @@ void BoundaryConditions::fill_boundary_cells_dir(
                                          sommerfeld_comps_vector,
                                          rhs_valid_box);
                 }
+                break;
+            }
+            // ghost cells (of the solution or of the rhs) continued from
+            // the domain; the conditions themselves are applied to the rhs
+            // of the outermost cells of the domain by the example
+            case CONSTRAINT_PRESERVING_BC:
+            {
+                fill_polynomial_extrapolating_cell(
+                    out_box, iv, a_side, dir, comps_vector,
+                    m_params.cpbc_extrapolation_order);
                 break;
             }
             default:
@@ -859,6 +894,40 @@ void BoundaryConditions::fill_extrapolating_cell(
 
         // set the value here to the extrapolated value
         out_box(iv, icomp) = value_at_point[0] + analytic_change;
+    }
+}
+
+void BoundaryConditions::fill_polynomial_extrapolating_cell(
+    FArrayBox &out_box, const IntVect iv, const Side::LoHiSide a_side,
+    const int dir, const std::vector<int> &comps, const int order) const
+{
+    // number of cells beyond the last cell of the domain, and the direction
+    // back into the domain
+    const int n = (a_side == Side::Hi) ? iv[dir] - m_domain_box.bigEnd(dir)
+                                       : m_domain_box.smallEnd(dir) - iv[dir];
+    const int into_domain = (a_side == Side::Hi) ? -1 : 1;
+    IntVect iv_k = iv;
+    iv_k[dir] += into_domain * n; // the last cell of the domain
+
+    // Lagrange weights of the points at 0, -1, ..., -(order - 1) for the
+    // point at +n
+    double weights[6];
+    for (int k = 0; k < order; ++k)
+    {
+        weights[k] = 1.;
+        for (int j = 0; j < order; ++j)
+        {
+            if (j != k)
+                weights[k] *= double(n + j) / double(j - k);
+        }
+    }
+    for (int icomp : comps)
+        out_box(iv, icomp) = 0.;
+    for (int k = 0; k < order; ++k)
+    {
+        for (int icomp : comps)
+            out_box(iv, icomp) += weights[k] * out_box(iv_k, icomp);
+        iv_k[dir] += into_domain;
     }
 }
 

@@ -15,6 +15,7 @@
 // and evaluates the ordinary 3D equations (CCZ4CartoonTwistCore.hpp).
 
 #include "CCZ4RHS.hpp" // CCZ4_params_t
+#include "CPBoundaryRHS.hpp"
 #include "CartoonTwistLift.hpp"
 #include "Cell.hpp"
 #include "Coordinates.hpp"
@@ -267,6 +268,89 @@ class CCZ4CartoonTwist
     const double m_sigma;
     const potential_t m_potential;
     const double m_m;
+};
+
+/// Right-hand side in the outermost cells of the domain at a constraint
+/// preserving boundary (BoundaryConditions::CONSTRAINT_PRESERVING_BC): the
+/// bulk right-hand side with the equations of Theta, K, A_ij, Gamma^i, B^i
+/// and Pi replaced by CartoonTwist::cpbc_rhs3 (CPBoundaryRHS.hpp).  The
+/// derivatives use the ordinary stencils, with the ghost cells beyond the
+/// boundary filled by extrapolation.  Loop over the boundary layer only,
+/// without simd (BoxLoops::loop(..., layer_box, disable_simd())).
+template <class potential_t, class deriv_t = FourthOrderDerivatives>
+class CPBoundaryRHS
+{
+  public:
+    /// a_center: the point the radial direction and the radius of the 1/r
+    /// terms refer to; a_domain_box and a_is_cp_face[dir][side] (side 0 =
+    /// low) are only used for the face normal (cpbc normal_mode 1)
+    CPBoundaryRHS(const CartoonTwist::params_t &a_params,
+                  const CartoonTwist::cpbc_params_t &a_cpbc_params,
+                  double a_dx, double a_sigma, const potential_t &a_potential,
+                  double a_m_azimuthal,
+                  const std::array<double, CH_SPACEDIM> &a_center,
+                  const Box &a_domain_box,
+                  const std::array<std::array<bool, 2>, CH_SPACEDIM>
+                      &a_is_cp_face)
+        : m_params(a_params), m_cpbc_params(a_cpbc_params), m_deriv(a_dx),
+          m_sigma(a_sigma), m_potential(a_potential), m_m(a_m_azimuthal),
+          m_center(a_center), m_domain_box(a_domain_box),
+          m_is_cp_face(a_is_cp_face)
+    {
+    }
+
+    void compute(Cell<double> current_cell) const
+    {
+        using namespace CartoonTwist;
+        using data_t = double;
+        Vars3<data_t> vars, advec, rhs;
+        Vars3<Tensor<1, data_t, 3>> d1;
+        Diff2Vars3<Tensor<2, data_t, 3>> d2;
+        data_t diss[NUM_CCZ4_VARS], out[NUM_CCZ4_VARS];
+        double y;
+        load_and_lift(current_cell, m_deriv, m_m, vars, d1, d2, &advec, y,
+                      &diss);
+        rhs3(rhs, vars, d1, d2, advec, m_params, m_potential);
+
+        // the 2D grid is the plane z = 0 of the 3D space
+        const IntVect iv = current_cell.get_int_vect();
+        const double x = (iv[0] + 0.5) * m_deriv.m_dx - m_center[0];
+        const double yc = y - m_center[1];
+        const double r = std::sqrt(x * x + yc * yc);
+        Tensor<1, data_t, 3> normal;
+        normal[0] = x;
+        normal[1] = yc;
+        normal[2] = 0.;
+        if (m_cpbc_params.normal_mode == 1)
+        {
+            FOR(dir)
+            {
+                normal[dir] = 0.;
+                if (m_is_cp_face[dir][0] &&
+                    iv[dir] == m_domain_box.smallEnd(dir))
+                    normal[dir] = -1.;
+                if (m_is_cp_face[dir][1] && iv[dir] == m_domain_box.bigEnd(dir))
+                    normal[dir] = 1.;
+            }
+        }
+        cpbc_rhs3(rhs, vars, d1, d2, advec, normal, r, m_params, m_cpbc_params,
+                  m_potential);
+
+        unpack(out, rhs);
+        for (int i = 0; i < NUM_CCZ4_VARS; ++i)
+            current_cell.store_vars(out[i] + m_sigma * diss[i], i);
+    }
+
+  protected:
+    const CartoonTwist::params_t m_params;
+    const CartoonTwist::cpbc_params_t m_cpbc_params;
+    const deriv_t m_deriv;
+    const double m_sigma;
+    const potential_t m_potential;
+    const double m_m;
+    const std::array<double, CH_SPACEDIM> m_center;
+    const Box m_domain_box;
+    const std::array<std::array<bool, 2>, CH_SPACEDIM> m_is_cp_face;
 };
 
 /// Sets Gamma^i = h^{jk} Gamma^i_{jk} (full 3D, including the twist)

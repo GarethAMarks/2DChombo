@@ -6,7 +6,9 @@
 #ifndef SIMULATIONPARAMETERS_HPP_
 #define SIMULATIONPARAMETERS_HPP_
 
+#include "CPBoundaryRHS.hpp"
 #include "ComplexPotential.hpp"
+#include "FlatTestInitialData.hpp"
 #include "GRParmParse.hpp"
 #include "SimulationParametersBase.hpp"
 
@@ -66,6 +68,38 @@ class SimulationParameters : public SimulationParametersBase
         // Sommerfeld boundaries at t = 0 (they start from zero otherwise)
         pp.load("extrapolate_initial_gamma", extrapolate_initial_gamma, false);
 
+        // constraint preserving boundaries (hi_boundary / lo_boundary = 5),
+        // see Docs/cpbc/README.md and CPBoundaryRHS.hpp
+        pp.load("cpbc_normal_mode", cpbc_params.normal_mode, 0);
+        pp.load("cpbc_shift_mode", cpbc_params.shift_mode, 1);
+        pp.load("cpbc_lapse_tangential", cpbc_params.lapse_tangential, 0.);
+        pp.load("cpbc_theta_falloff", cpbc_params.theta_falloff, 1.);
+        pp.load("cpbc_z_falloff", cpbc_params.z_falloff, 1.);
+        pp.load("cpbc_constraints", cpbc_params.constraints, 1.);
+        pp.load("cpbc_psi0", cpbc_params.psi0, 1.);
+        pp.load("cpbc_sommerfeld_A", cpbc_params.sommerfeld_A, false);
+        pp.load("cpbc_matter_speed", cpbc_params.matter_speed, 1.);
+        pp.load("cpbc_debug_A_mix", cpbc_params.debug_A_mix, 0);
+        pp.load("cpbc_allow_refined_boundary", cpbc_allow_refined_boundary,
+                false);
+
+        // flat space with perturbations (boundary tests; overrides the
+        // other initial data)
+        pp.load("flat_test", flat_test, false);
+        pp.load("flat_lapse_amplitude", flat_test_params.lapse_amplitude, 0.);
+        pp.load("flat_theta_amplitude", flat_test_params.theta_amplitude, 0.);
+        pp.load("flat_momentum_amplitude",
+                flat_test_params.momentum_amplitude, 0.);
+        pp.load("flat_gw_amplitude", flat_test_params.gw_amplitude, 0.);
+        pp.load("flat_scalar_amplitude", flat_test_params.scalar_amplitude,
+                0.);
+        pp.load("flat_width", flat_test_params.width, 2.);
+        pp.load("flat_noise_amplitude", flat_test_params.noise_amplitude, 0.);
+        pp.load("flat_noise_seed", flat_test_params.noise_seed, 1);
+        // more columns in rotating_bs_diagnostics (norms of Theta, K, ...)
+        pp.load("boundary_test_diagnostics", boundary_test_diagnostics,
+                false);
+
 #ifdef USE_AHFINDER
         // initial guess (coordinate radius) for the apparent horizon
         pp.load("AH_initial_guess", AH_initial_guess, 1.0);
@@ -89,6 +123,11 @@ class SimulationParameters : public SimulationParametersBase
     double tag_chi_max;
     bool zero_twist;
     bool extrapolate_initial_gamma;
+    CartoonTwist::cpbc_params_t cpbc_params;
+    bool cpbc_allow_refined_boundary;
+    bool flat_test;
+    CartoonTwist::flat_test_params_t flat_test_params;
+    bool boundary_test_diagnostics;
 #ifdef USE_AHFINDER
     double AH_initial_guess, AH_outer_start_time, AH_outer_initial_guess;
 #endif

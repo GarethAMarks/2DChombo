@@ -1088,6 +1088,13 @@ void GRAMRLevel::fillBdyGhosts(GRLevelData &a_state, const Interval &a_comps)
     {
         m_boundaries.fill_solution_boundaries(Side::Hi, a_state, a_comps);
         m_boundaries.fill_solution_boundaries(Side::Lo, a_state, a_comps);
+        // The high-side pass fills the ghost cells at a (low, high) corner
+        // from the low-side ghost cells, which the low-side pass has only
+        // just set: repeat it. (Extrapolation of the solution matters for
+        // the constraint preserving boundaries, whose ghost cells are not
+        // evolved.)
+        if (m_p.boundary_params.constraint_preserving_boundaries_exist)
+            m_boundaries.fill_solution_boundaries(Side::Hi, a_state, a_comps);
     }
 }
 

@@ -17,6 +17,7 @@
 #include "ADMQuantitiesTwist.hpp"
 #include "CCZ4CartoonTwist.hpp"
 #include "ComplexPotential.hpp"
+#include "FlatTestInitialData.hpp"
 #include "RadiusTaggingCriterion.hpp"
 #include "KerrTwistInitialData.hpp"
 #include "RotatingBSInitialData.hpp"
@@ -53,7 +54,14 @@ void RotatingBS2DLevel::initialData()
     if (m_verbosity)
         pout() << "RotatingBS2DLevel::initialData " << m_level << endl;
 
-    if (m_p.kerr_test)
+    if (m_p.flat_test)
+    {
+        BoxLoops::loop(FlatTestInitialData(m_p.flat_test_params, m_dx,
+                                           star_center()),
+                       m_state_new, m_state_new, INCLUDE_GHOST_CELLS,
+                       disable_simd());
+    }
+    else if (m_p.kerr_test)
     {
         KerrTwistInitialData id(m_p.kerr_mass, m_p.kerr_spin, m_dx,
                                 star_center(), m_p.kerr_twist_eps);
@@ -83,6 +91,11 @@ void RotatingBS2DLevel::initialData()
                    m_state_new, m_state_new, EXCLUDE_GHOST_CELLS);
     if (m_p.zero_twist)
         BoxLoops::loop(ZeroTwist(), m_state_new, m_state_new, INCLUDE_GHOST_CELLS);
+    if (m_p.flat_test && m_p.flat_test_params.noise_amplitude != 0.)
+        BoxLoops::loop(FlatTestNoise(m_p.flat_test_params.noise_amplitude,
+                                     m_p.flat_test_params.noise_seed, m_level),
+                       m_state_new, m_state_new, EXCLUDE_GHOST_CELLS,
+                       disable_simd());
     fillAllGhosts();
     // The Gamma^i are computed in the valid cells only, so they are still
     // zero in the ghost cells of the Sommerfeld boundaries: a jump at the
@@ -134,8 +147,63 @@ void RotatingBS2DLevel::specificEvalRHS(GRLevelData &a_soln, GRLevelData &a_rhs,
             CartoonTwist::make_params(m_p.ccz4_params, m_p.formulation, m_p.G_Newton),
             m_dx, m_p.sigma, potential, m_p.m_azimuthal),
         a_soln, a_rhs, EXCLUDE_GHOST_CELLS);
+    if (m_p.boundary_params.constraint_preserving_boundaries_exist)
+        constraintPreservingBoundaryRHS(a_soln, a_rhs);
     if (m_p.zero_twist)
         BoxLoops::loop(ZeroTwist(), a_rhs, a_rhs, EXCLUDE_GHOST_CELLS);
+}
+
+void RotatingBS2DLevel::constraintPreservingBoundaryRHS(GRLevelData &a_soln,
+                                                        GRLevelData &a_rhs)
+{
+    CH_TIME("RotatingBS2DLevel::constraintPreservingBoundaryRHS");
+    // The conditions replace the right-hand side in the outermost layer of
+    // cells of the domain on every face of this type. The ghost cells
+    // beyond were filled by extrapolation in GRAMRLevel::evalRHS.
+    const Box domain_box = problemDomain().domainBox();
+    std::array<std::array<bool, 2>, CH_SPACEDIM> is_cp_face;
+    FOR(idir)
+    {
+        for (SideIterator sit; sit.ok(); ++sit)
+        {
+            is_cp_face[idir][sit() == Side::Hi] =
+                !m_p.boundary_params.is_periodic[idir] &&
+                m_boundaries.get_boundary_condition(sit(), idir) ==
+                    BoundaryConditions::CONSTRAINT_PRESERVING_BC;
+        }
+    }
+    Potential potential(m_p.potential_params);
+    CPBoundaryRHS<Potential> boundary_rhs(
+        CartoonTwist::make_params(m_p.ccz4_params, m_p.formulation,
+                                  m_p.G_Newton),
+        m_p.cpbc_params, m_dx, m_p.sigma, potential, m_p.m_azimuthal,
+        star_center(), domain_box, is_cp_face);
+    DataIterator dit = a_rhs.dataIterator();
+    for (dit.begin(); dit.ok(); ++dit)
+    {
+        const Box valid_box = a_rhs.disjointBoxLayout()[dit];
+        FOR(idir)
+        {
+            for (SideIterator sit; sit.ok(); ++sit)
+            {
+                if (!is_cp_face[idir][sit() == Side::Hi])
+                    continue;
+                // (negative length: the cells inside the domain)
+                Box layer = adjCellBox(domain_box, idir, sit(), -1);
+                layer &= valid_box;
+                if (layer.isEmpty())
+                    continue;
+                if (m_level > 0 && !m_p.cpbc_allow_refined_boundary)
+                    MayDay::Error(
+                        "A refined level touches a constraint preserving "
+                        "boundary. This has not been tested: keep the "
+                        "refined levels inside, or set "
+                        "cpbc_allow_refined_boundary = 1.");
+                BoxLoops::loop(boundary_rhs, a_soln[dit], a_rhs[dit], layer,
+                               disable_simd());
+            }
+        }
+    }
 }
 
 void RotatingBS2DLevel::specificUpdateODE(GRLevelData &a_soln,
@@ -217,6 +285,39 @@ void RotatingBS2DLevel::specificPostTimeStep()
         "min_lapse", "max|shift3|", "max|A23|", "phase"};
     std::vector<double> values = {L2_Ham, L2_Mom, Q, max_mod_phi, min_chi,
                                   min_lapse, max_shift3, max_A23, phase};
+    if (m_p.boundary_test_diagnostics)
+    {
+        // norms over the whole grid, for the boundary tests
+        auto max_abs = [&](int comp, double offset) {
+            return std::max(red_ev.max(comp) - offset,
+                            offset - red_ev.min(comp));
+        };
+        header.insert(header.end(),
+                      {"L2_Theta", "L2_K", "max|Theta|", "max|K|",
+                       "max|lapse-1|", "max|chi-1|", "max|A_ij|",
+                       "max|Gamma^i|", "max|shift|", "max|B|", "max|h_ij-d_ij|"});
+        double max_A = 0., max_Gamma = 0., max_shift = 0., max_B = 0.,
+               max_h = 0.;
+        for (int c = c_A11; c <= c_A33; ++c)
+            max_A = std::max(max_A, max_abs(c, 0.));
+        for (int c = 0; c < 3; ++c)
+        {
+            max_Gamma = std::max(max_Gamma, max_abs(c_Gamma1 + c, 0.));
+            max_shift = std::max(max_shift, max_abs(c_shift1 + c, 0.));
+            max_B = std::max(max_B, max_abs(c_B1 + c, 0.));
+        }
+        for (int c = c_h11; c <= c_h33; ++c)
+            max_h = std::max(max_h,
+                             max_abs(c, (c == c_h11 || c == c_h22 ||
+                                         c == c_h33)
+                                            ? 1.
+                                            : 0.));
+        values.insert(values.end(),
+                      {red_ev.norm(c_Theta, 2, true), red_ev.norm(c_K, 2, true),
+                       max_abs(c_Theta, 0.), max_abs(c_K, 0.),
+                       max_abs(c_lapse, 1.), max_abs(c_chi, 1.), max_A,
+                       max_Gamma, max_shift, max_B, max_h});
+    }
 #ifdef CARTOONTWIST_RSF
     header.push_back("max|rsf|");
     values.push_back(std::max(red_ev.max(c_rsf), -red_ev.min(c_rsf)));

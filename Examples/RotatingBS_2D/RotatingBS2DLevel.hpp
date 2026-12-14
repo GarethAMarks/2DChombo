@@ -29,6 +29,11 @@ class RotatingBS2DLevel : public GRAMRLevel
                                          const double a_maximum) override;
     virtual void specificPostTimeStep() override;
 
+    /// replaces the right-hand side in the outermost cells of the domain at
+    /// the boundaries of type CONSTRAINT_PRESERVING_BC
+    void constraintPreservingBoundaryRHS(GRLevelData &a_soln,
+                                         GRLevelData &a_rhs);
+
     std::array<double, CH_SPACEDIM> star_center() const
     {
         return {m_p.star_center_x, 0.};
