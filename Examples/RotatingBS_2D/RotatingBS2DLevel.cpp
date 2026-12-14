@@ -84,6 +84,27 @@ void RotatingBS2DLevel::initialData()
     if (m_p.zero_twist)
         BoxLoops::loop(ZeroTwist(), m_state_new, m_state_new, INCLUDE_GHOST_CELLS);
     fillAllGhosts();
+    // The Gamma^i are computed in the valid cells only, so they are still
+    // zero in the ghost cells of the Sommerfeld boundaries: a jump at the
+    // outer boundary at t = 0. Continue them outwards by extrapolation.
+    if (m_p.extrapolate_initial_gamma)
+    {
+        FOR(idir)
+        {
+            if (m_p.boundary_params.is_periodic[idir])
+                continue;
+            for (SideIterator sit; sit.ok(); ++sit)
+            {
+                if (m_boundaries.get_boundary_condition(sit(), idir) ==
+                    BoundaryConditions::SOMMERFELD_BC)
+                    m_boundaries.fill_boundary_cells_dir(
+                        sit(), m_state_new, m_state_new, idir,
+                        BoundaryConditions::EXTRAPOLATING_BC,
+                        Interval(c_Gamma1, c_Gamma3), VariableType::evolution,
+                        false);
+            }
+        }
+    }
 }
 
 void RotatingBS2DLevel::prePlotLevel()

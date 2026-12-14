@@ -62,6 +62,9 @@ class SimulationParameters : public SimulationParametersBase
         // set the twist components to zero after every step (comparison
         // runs only: this is the twist-free approximation)
         pp.load("zero_twist", zero_twist, false);
+        // continue Gamma^i from the valid cells into the ghost cells of the
+        // Sommerfeld boundaries at t = 0 (they start from zero otherwise)
+        pp.load("extrapolate_initial_gamma", extrapolate_initial_gamma, false);
 
 #ifdef USE_AHFINDER
         // initial guess (coordinate radius) for the apparent horizon
@@ -85,6 +88,7 @@ class SimulationParameters : public SimulationParametersBase
     int tag_chi_from_level;
     double tag_chi_max;
     bool zero_twist;
+    bool extrapolate_initial_gamma;
 #ifdef USE_AHFINDER
     double AH_initial_guess, AH_outer_start_time, AH_outer_initial_guess;
 #endif
