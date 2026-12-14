@@ -35,6 +35,14 @@ PY
 done
 echo "### 5. combined finite-difference stencils of the evolution vs FourthOrderDerivatives"
 ./test_stencils | tail -1 || fail=1
+echo "### 6. constraint-preserving boundary right-hand side vs the Python model (Docs/cpbc/ccz4_pointwise.py)"
+for f in data_m1_twist.dat data_m3_twist_consistent.dat; do
+    for opt in "1 1 0 0" "0 0 0.5 0" "1 1 0 1"; do
+        ./test_cpbc $f $opt > tmp_new.txt
+        echo -n "$f (covariantZ4 shift_mode lapse_tangential sommerfeld_A) = ($opt):"
+        python3 check_cpbc.py $f tmp_new.txt $opt | tail -1 || fail=1
+    done
+done
 rm -f tmp_ref.txt tmp_new.txt tmp_adm.txt
 [ $fail == 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

@@ -15,6 +15,7 @@ libs() { echo "-L$CH -lboxtools${1}d_ch.$CFG -lbasetools${1}d_ch.$CFG $HDFLIB -l
 # 1. standalone tests of the new code (no Chombo needed)
 g++ -std=c++17 -O1 -DCH_SPACEDIM=2 -I$S/utils -I$S/CartoonTwist test_lift.cpp -o test_lift
 g++ -std=c++17 -O1 -DCH_SPACEDIM=2 -I$S/utils -I$S/CartoonTwist dump_new.cpp -o dump_new
+g++ -std=c++17 -O1 -DCH_SPACEDIM=2 -I$S/utils -I$S/CartoonTwist test_cpbc.cpp -o test_cpbc
 # 2. GRChombo's own 3D CCZ4RHS (CH_SPACEDIM = 3)
 $CXX $common -DCH_SPACEDIM=3 -Ireference3d -I$S/CartoonTwist -I$S/utils -I$S/simd -I$S/CCZ4 -I$S/BoxUtils -I$S/GRChomboCore \
     test_grchombo3d.cpp -o test_grchombo3d $(libs 3)
