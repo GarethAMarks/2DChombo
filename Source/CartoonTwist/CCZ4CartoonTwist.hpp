@@ -373,8 +373,12 @@ class CPBoundaryRHS
                                      ? -1.
                                      : 1.);
         }
+        Tensor<1, data_t, 3> radial;
+        radial[0] = x;
+        radial[1] = yc;
+        radial[2] = 0.;
         cpbc_rhs3(rhs, vars, d1, d2, advec, normal, r, m_params, m_cpbc_params,
-                  m_potential);
+                  m_potential, &radial);
 
         unpack(out, rhs);
         for (int i = 0; i < NUM_CCZ4_VARS; ++i)
@@ -406,8 +410,18 @@ class CPBoundaryRHS
                     if (tdir == dir)
                         continue;
                     const int st = bp.m_in_stride[tdir];
-                    for (int i = c_A11; i <= c_A33; ++i)
+                    for (int i = 0; i < NUM_CCZ4_VARS; ++i)
                     {
+                        // A_ij, and the shift (a slow drift of the static
+                        // gauge modes driven by the shift otherwise)
+                        const bool damp =
+                            (i >= c_A11 && i <= c_A33) ||
+                            (m_cpbc_params.tangential_dissipation_shift == 1 &&
+                             i >= c_shift1 && i <= c_shift3) ||
+                            (m_cpbc_params.tangential_dissipation_shift == 2 &&
+                             i >= c_shift1 && i <= c_shift2);
+                        if (!damp)
+                            continue;
                         const double *a = bp.m_in_ptr[i] + idx;
                         out[i] += m_cpbc_params.tangential_dissipation *
                                   (a[st] - 2. * a[0] + a[-st]) / m_deriv.m_dx;

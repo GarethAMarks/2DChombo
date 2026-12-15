@@ -44,7 +44,7 @@ struct cpbc_params_t
     /// outgoing condition on all variables (needed for stability); 0: they
     /// use the same conditions as the faces
     int corner_mode = 1;
-    int corner_width = 1;
+    int corner_width = 3;
     /// 1: the longitudinal shift condition accounts for the part of the
     /// shift that is driven by the outgoing lapse wave (recommended);
     /// 0: plain outgoing condition
@@ -68,6 +68,16 @@ struct cpbc_params_t
     /// (applied by the compute class CPBoundaryRHS); needed for stability,
     /// see Docs/cpbc/README.md
     double tangential_dissipation = 0.6;
+    /// Mass M of the central object.  The condition Psi_0 = 0 is replaced
+    /// by Psi_0 = its value for the static field of M, E_ij = M / R^3
+    /// (gamma_ij - 3 r_i r_j) (R the areal radius, r_i the unit radial
+    /// covector), which does not vanish when the normal of the face is not
+    /// the radial direction.  0: no subtraction.
+    double background_mass = 0.;
+    /// apply it to the shift as well: 0 no, 1 all components, 2 the
+    /// components in the plane of the grid only (not the azimuthal one,
+    /// whose background value in a rotating spacetime would be diffused)
+    int tangential_dissipation_shift = 2;
 };
 
 /// d_k of Gamma~^i = h^lm h^in Gamma_nlm computed from the metric
@@ -110,7 +120,8 @@ inline void cpbc_rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
                       const Vars3<data_t> &advec,
                       const Tensor<1, data_t, 3> &N, const double r,
                       const params_t &p, const cpbc_params_t &bp,
-                      const potential_t &potential)
+                      const potential_t &potential,
+                      const Tensor<1, data_t, 3> *radial = nullptr)
 {
     using std::pow;
     using std::sqrt;
@@ -322,6 +333,22 @@ inline void cpbc_rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
                     T[i][j] += s_up[k] * (DK[i][j][k] -
                                           0.5 * (DK[k][j][i] + DK[k][i][j]));
                 }
+            }
+            if (bp.background_mass != 0. && radial != nullptr)
+            {
+                // static tidal field of the central mass
+                data_t R2 = 0.;
+                FOR3D2(i, j)
+                R2 += vars.chi * h_UU[i][j] * (*radial)[i] * (*radial)[j];
+                // (*radial) = r d_i r in the coordinates: |.|^2 = r^2 chi,
+                // unit covector = (*radial) / sqrt(R2), areal radius
+                // R = r / sqrt(chi)
+                const data_t areal = r / sqrt(vars.chi);
+                const data_t coeff =
+                    bp.background_mass / (areal * areal * areal);
+                FOR3D2(i, j)
+                T[i][j] -= coeff * (vars.h[i][j] / vars.chi -
+                                    3. * (*radial)[i] * (*radial)[j] / R2);
             }
             data_t trT = 0.;
             FOR3D2(i, j) trT += q_up[i][j] * T[i][j];
