@@ -107,12 +107,45 @@ reproduce what the code does and were used to find the cures.
 4. One-sided dissipation stencils in the corner cell are anti-diffusive, so
    the boundary dissipation is switched off there.
 
-What is left in the noise test is a slow, roughly linear in time, drift of
-h_ij and chi (the continuum linear-in-time gauge modes, fed by the noise);
-A_ij, K, Theta and the constraints stay at the level of the noise.
+5. **Slow drift.** A real mode in which the shift slowly drives the
+   static gauge modes (e-folding about 700 dx) remains; the same dissipation
+   on the in-plane shift components removes it in the model
+   (`cpbc_tangential_dissipation_shift 2`). It needs a corner width of at
+   least 2 (width 1 is then unstable); the default is 3.
+
+What is left in the noise test (64 x 32, dx = 1, noise 1e-10) is a growth
+rate of about 5e-4 per M: K, A_ij, Theta and the constraints are still at
+the level of the noise at t = 5000, h_ij and chi drift by 1e-5 to 1e-6.
 
 Kreiss-Oliger dissipation is required (sigma = 0 is unstable, a 1D grid mode
 of the one-sided closure).
+
+## 3b. Static backgrounds: the freezing condition
+
+On a stationary star the conditions above gave 30 times more Theta than the
+Sommerfeld boundary. Two static sources act at the boundary:
+
+- The normal of a face is not the radial direction, so the tangential
+  trace-free projection of the static tidal field M/R^3 (gamma_ij - 3 r_i r_j)
+  does not vanish: Psi_0 = 0 then demands incoming radiation for ever.
+- The one-sided stencils evaluate the constraint fields (Hamiltonian
+  constraint in W_Theta, d_s Z_i) with a truncation error that does not
+  vanish on constraint-satisfying data.
+
+Cure (`cpbc_freeze_background 1`, default): the incoming field C_ij keeps the
+value it has in the initial data, C_ij -> C_ij - C_ij(t = 0); the boundary
+dissipation acts on the difference to the initial A_ij and shift; the corner
+rule acts on the difference to its initial value (as the background
+subtraction of the Sommerfeld boundary). The values are computed in the
+first right-hand side evaluation of a new run, kept per boundary cell, and
+written to `cpbc_background_<rank>.dat` in the run directory, from which a
+restart reads them (keep these files with the checkpoints).
+`cpbc_background_mass` subtracts only the analytic tidal field instead (for
+runs without the freezing).
+
+The remaining static error is the truncation error of the bulk equations of
+chi, h_ij, lapse and shift at the boundary; a higher
+`cpbc_extrapolation_order` lowers it (see the results).
 
 ## 4. Parameters (RotatingBS_2D)
 
@@ -120,8 +153,11 @@ of the one-sided closure).
 |---|---|---|
 | `cpbc_extrapolation_order` | 4 | points used to extrapolate into the ghost cells |
 | `cpbc_normal_mode` | 1 | 1 face normal, 0 radial direction (unstable on a box) |
-| `cpbc_corner_mode`, `cpbc_corner_width` | 1, 1 | outgoing rule near corners; width 3 is the most robust in the noise test |
+| `cpbc_corner_mode`, `cpbc_corner_width` | 1, 3 | outgoing rule in the boundary cells within this many cells of a corner |
 | `cpbc_tangential_dissipation` | 0.6 | c of the boundary dissipation of A_ij |
+| `cpbc_tangential_dissipation_shift` | 2 | also on the shift: 0 no, 1 all, 2 in-plane components |
+| `cpbc_freeze_background` | 1 | freezing condition (section 3b) |
+| `cpbc_background_mass` | 0 | analytic tidal subtraction, without the freezing |
 | `cpbc_shift_mode` | 1 | lapse-driven part in the shift condition |
 | `cpbc_lapse_tangential` | 0 | tangential Laplacian in the K condition |
 | `cpbc_theta_falloff`, `cpbc_z_falloff` | 1 | factors of the 1/r terms |
