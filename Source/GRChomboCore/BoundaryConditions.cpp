@@ -34,7 +34,7 @@ BoundaryConditions::params_t::params_t()
     extrapolating_boundaries_exist = false;
     mixed_boundaries_exist = false;
     constraint_preserving_boundaries_exist = false;
-    cpbc_extrapolation_order = 4;
+    cpbc_extrapolation_order = 5;
     vars_parity.fill(BoundaryConditions::UNDEFINED);
     vars_parity_diagnostic.fill(BoundaryConditions::EXTRAPOLATING_BC);
     vars_asymptotic_values.fill(0.0);
@@ -224,7 +224,7 @@ void BoundaryConditions::params_t::read_params(GRParmParse &pp)
     }
     if (constraint_preserving_boundaries_exist)
     {
-        pp.load("cpbc_extrapolation_order", cpbc_extrapolation_order, 4);
+        pp.load("cpbc_extrapolation_order", cpbc_extrapolation_order, 5);
         if (cpbc_extrapolation_order < 1 || cpbc_extrapolation_order > 6)
             MayDay::Error("cpbc_extrapolation_order must be 1 to 6");
     }

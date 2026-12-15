@@ -114,8 +114,12 @@ reproduce what the code does and were used to find the cures.
    least 2 (width 1 is then unstable); the default is 3.
 
 What is left in the noise test (64 x 32, dx = 1, noise 1e-10) is a growth
-rate of about 5e-4 per M: K, A_ij, Theta and the constraints are still at
-the level of the noise at t = 5000, h_ij and chi drift by 1e-5 to 1e-6.
+rate of about 5e-4 per M. With extrapolation order 4, K, A_ij, Theta and
+the constraints are still at the level of the noise at t = 5000 and h_ij,
+chi drift by 1e-5 to 1e-6; with order 5 (the default, better on static
+backgrounds) the rate is the same but the amplitudes are 10 to 30 times
+larger (L2 Ham 7e-9, h_ij 7e-5 at t = 2000). The Sommerfeld boundary has no
+such growth.
 
 Kreiss-Oliger dissipation is required (sigma = 0 is unstable, a 1D grid mode
 of the one-sided closure).
@@ -151,7 +155,7 @@ chi, h_ij, lapse and shift at the boundary; a higher
 
 | parameter | default | meaning |
 |---|---|---|
-| `cpbc_extrapolation_order` | 4 | points used to extrapolate into the ghost cells |
+| `cpbc_extrapolation_order` | 5 | points used to extrapolate into the ghost cells |
 | `cpbc_normal_mode` | 1 | 1 face normal, 0 radial direction (unstable on a box) |
 | `cpbc_corner_mode`, `cpbc_corner_width` | 1, 3 | outgoing rule in the boundary cells within this many cells of a corner |
 | `cpbc_tangential_dissipation` | 0.6 | c of the boundary dissipation of A_ij |
@@ -176,3 +180,36 @@ maxima of the main variables to the diagnostics file.
   massive tail).
 - The corner rule and the boundary dissipation are first-order accurate
   modifications at the boundary.
+
+## 6. Results (stock Chombo, cloud, December 2026)
+
+Flat space, 128 x 64 cells, dx = 0.5, Gaussian pulses of amplitude 1e-3 and
+width 3 at the centre, values at t = 200 (Sommerfeld / this boundary):
+
+| pulse | L2 Ham | max K | max A_ij |
+|---|---|---|---|
+| lapse (gauge) | 4.6e-8 / 2.3e-10 | 8.6e-7 / 1.7e-9 | 3.4e-7 / 3.6e-9 |
+| Theta (constraint violating) | 1.1e-7 / 2.6e-8 | 2.3e-6 / 6.0e-8 | 8.6e-7 / 6.4e-7 |
+| A_12 (momentum constraint) | 1.4e-9 / 1.2e-9 | 1.6e-8 / 5.3e-10 | 1.1e-8 / 3.5e-8 |
+| odd-parity gravitational wave | 2.0e-11 / 7.0e-12 | 2.6e-10 / 1.5e-10 | 1.2e-7 / 1.4e-9 |
+
+A static gauge distortion of h_ij (1e-6 to 1e-4 here) stays behind with this
+boundary; the Sommerfeld boundary radiates it away.
+
+Stationary m = 1 mini boson star (omega 0.9), box 128, finest dx 0.5,
+t = 400: L2 Theta 4.1e-8 with A4; 3.2e-7, 1.2e-7, 4.2e-8 with this boundary
+at extrapolation order 4, 5, 6 (1.6e-6 without the freezing condition). Q is
+the same to 6 digits.
+
+Kerr a = 0.9, box 64 (boundary 32 M from the hole), finest dx 1/32, kappa1
+0.1, sigma 0.1, t = 200: change of the horizon area / angular momentum
+
+| run | dA/A | dJ/J |
+|---|---|---|
+| reference, box 256 | -0.12% | -0.55% |
+| A4 (Sommerfeld with background subtraction) | -0.29% | -1.15% |
+| this boundary without the freezing condition | -0.67% | -2.81% |
+| this boundary, extrapolation order 4 / 5 / 6 | -0.16% / -0.15% / -0.16% | -0.74% / -0.70% / -0.73% |
+
+Momentum constraint (rms over 20 < r < 31) at t = 200: 6e-6 with A4, 4e-7
+with this boundary.
