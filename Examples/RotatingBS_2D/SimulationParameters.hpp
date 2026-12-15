@@ -87,6 +87,7 @@ class SimulationParameters : public SimulationParametersBase
         pp.load("cpbc_background_mass", cpbc_params.background_mass, 0.);
         pp.load("cpbc_tangential_dissipation_shift",
                 cpbc_params.tangential_dissipation_shift, 2);
+        pp.load("cpbc_freeze_background", cpbc_freeze_background, true);
         pp.load("cpbc_allow_refined_boundary", cpbc_allow_refined_boundary,
                 false);
 
@@ -131,7 +132,7 @@ class SimulationParameters : public SimulationParametersBase
     bool zero_twist;
     bool extrapolate_initial_gamma;
     CartoonTwist::cpbc_params_t cpbc_params;
-    bool cpbc_allow_refined_boundary;
+    bool cpbc_allow_refined_boundary, cpbc_freeze_background;
     bool flat_test;
     CartoonTwist::flat_test_params_t flat_test_params;
     bool boundary_test_diagnostics;

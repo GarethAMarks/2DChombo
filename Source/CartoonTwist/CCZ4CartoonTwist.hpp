@@ -291,11 +291,14 @@ class CPBoundaryRHS
                   const std::array<double, CH_SPACEDIM> &a_center,
                   const Box &a_domain_box,
                   const std::array<std::array<bool, 2>, CH_SPACEDIM>
-                      &a_is_cp_face)
+                      &a_is_cp_face,
+                  const CartoonTwist::cpbc_background_t *a_background = nullptr,
+                  bool a_store_background = false)
         : m_params(a_params), m_cpbc_params(a_cpbc_params), m_deriv(a_dx),
           m_sigma(a_sigma), m_potential(a_potential), m_m(a_m_azimuthal),
           m_center(a_center), m_domain_box(a_domain_box),
-          m_is_cp_face(a_is_cp_face)
+          m_is_cp_face(a_is_cp_face), m_background(a_background),
+          m_store_background(a_store_background)
     {
     }
 
@@ -338,10 +341,20 @@ class CPBoundaryRHS
             // Corner of two faces: the boundary right-hand side with either
             // normal is unstable there (Docs/cpbc/README.md).  Plain
             // outgoing condition on every variable along the radial
-            // direction instead, as in the Sommerfeld boundary.
+            // direction instead, as in the Sommerfeld boundary; with a
+            // background, on the difference to the initial data.
             const auto &bp = current_cell.get_box_pointers();
             const int idx = current_cell.get_in_index();
             const double s[2] = {x / r, yc / r};
+            const std::array<double, NUM_CCZ4_VARS> *bg = nullptr;
+            if (m_background != nullptr && !m_store_background)
+            {
+                const auto it = m_background->corner.find(
+                    CartoonTwist::cpbc_background_t::key(iv[0], iv[1]));
+                if (it == m_background->corner.end())
+                    MayDay::Error("CPBoundaryRHS: no corner background");
+                bg = &it->second;
+            }
             for (int i = 0; i < NUM_CCZ4_VARS; ++i)
             {
                 const double *a = bp.m_in_ptr[i];
@@ -354,7 +367,11 @@ class CPBoundaryRHS
                 FOR(dir)
                 value -= s[dir] * m_deriv.template diff1<double>(
                                       a, idx, bp.m_in_stride[dir]);
-                current_cell.store_vars(value + m_sigma * diss[i], i);
+                if (m_store_background)
+                    current_cell.store_vars(value, i);
+                else
+                    current_cell.store_vars(
+                        value - (bg ? (*bg)[i] : 0.) + m_sigma * diss[i], i);
             }
             return;
         }
@@ -377,8 +394,35 @@ class CPBoundaryRHS
         radial[0] = x;
         radial[1] = yc;
         radial[2] = 0.;
+        static const int sym[3][3] = {{0, 1, 2}, {1, 3, 4}, {2, 4, 5}};
+        if (m_store_background)
+        {
+            // first pass on the initial data: output the Psi_0 field
+            Tensor<2, data_t, 3> psi0;
+            FOR3D2(i, j) psi0[i][j] = 0.;
+            cpbc_rhs3(rhs, vars, d1, d2, advec, normal, r, m_params,
+                      m_cpbc_params, m_potential, &radial,
+                      (const Tensor<2, data_t, 3> *)nullptr, &psi0);
+            for (int i = 0; i < 3; ++i)
+                for (int j = i; j < 3; ++j)
+                    current_cell.store_vars(psi0[i][j], sym[i][j]);
+            // (marks a cell that is not a corner cell)
+            current_cell.store_vars(1.e300, NUM_CCZ4_VARS - 1);
+            return;
+        }
+        Tensor<2, data_t, 3> psi0_bg;
+        const Tensor<2, data_t, 3> *psi0_bg_ptr = nullptr;
+        if (m_background != nullptr)
+        {
+            const auto it = m_background->psi0.find(
+                CartoonTwist::cpbc_background_t::key(iv[0], iv[1]));
+            if (it == m_background->psi0.end())
+                MayDay::Error("CPBoundaryRHS: no background for this cell");
+            FOR3D2(i, j) psi0_bg[i][j] = it->second[sym[i][j]];
+            psi0_bg_ptr = &psi0_bg;
+        }
         cpbc_rhs3(rhs, vars, d1, d2, advec, normal, r, m_params, m_cpbc_params,
-                  m_potential, &radial);
+                  m_potential, &radial, psi0_bg_ptr);
 
         unpack(out, rhs);
         for (int i = 0; i < NUM_CCZ4_VARS; ++i)
@@ -423,8 +467,21 @@ class CPBoundaryRHS
                         if (!damp)
                             continue;
                         const double *a = bp.m_in_ptr[i] + idx;
-                        out[i] += m_cpbc_params.tangential_dissipation *
-                                  (a[st] - 2. * a[0] + a[-st]) / m_deriv.m_dx;
+                        double lap = a[st] - 2. * a[0] + a[-st];
+                        if (m_background != nullptr)
+                        {
+                            // of the difference to the initial data
+                            const int c = (i <= c_A33) ? i - c_A11
+                                                       : 6 + i - c_shift1;
+                            IntVect ivp = iv, ivm = iv;
+                            ivp[tdir] += 1;
+                            ivm[tdir] -= 1;
+                            lap -= background_state(ivp, c) -
+                                   2. * background_state(iv, c) +
+                                   background_state(ivm, c);
+                        }
+                        out[i] += m_cpbc_params.tangential_dissipation * lap /
+                                  m_deriv.m_dx;
                     }
                 }
             }
@@ -443,6 +500,17 @@ class CPBoundaryRHS
     const std::array<double, CH_SPACEDIM> m_center;
     const Box m_domain_box;
     const std::array<std::array<bool, 2>, CH_SPACEDIM> m_is_cp_face;
+    const CartoonTwist::cpbc_background_t *m_background;
+    const bool m_store_background;
+
+    double background_state(const IntVect &iv, int comp) const
+    {
+        const auto it = m_background->state.find(
+            CartoonTwist::cpbc_background_t::key(iv[0], iv[1]));
+        if (it == m_background->state.end())
+            MayDay::Error("CPBoundaryRHS: no background state for a cell");
+        return it->second[comp];
+    }
 };
 
 /// Sets Gamma^i = h^{jk} Gamma^i_{jk} (full 3D, including the twist)

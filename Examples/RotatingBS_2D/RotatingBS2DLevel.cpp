@@ -4,6 +4,9 @@
  */
 
 #include "RotatingBS2DLevel.hpp"
+#include <cstdio>
+#include <fstream>
+#include <string>
 
 #include "ADMQuantitiesExtraction.hpp"
 #include "AMRReductions.hpp"
@@ -173,12 +176,158 @@ void RotatingBS2DLevel::constraintPreservingBoundaryRHS(GRLevelData &a_soln,
         }
     }
     Potential potential(m_p.potential_params);
-    CPBoundaryRHS<Potential> boundary_rhs(
-        CartoonTwist::make_params(m_p.ccz4_params, m_p.formulation,
-                                  m_p.G_Newton),
-        m_p.cpbc_params, m_dx, m_p.sigma, potential, m_p.m_azimuthal,
-        star_center(), domain_box, is_cp_face);
+    const auto ccz4_params = CartoonTwist::make_params(
+        m_p.ccz4_params, m_p.formulation, m_p.G_Newton);
     DataIterator dit = a_rhs.dataIterator();
+
+    // Freezing condition: the values of the initial data are kept per
+    // boundary cell (computed in the first right-hand side evaluation of a
+    // new run, written to cpbc_background_<rank>.dat for restarts).
+    static CartoonTwist::cpbc_background_t background;
+    using CartoonTwist::cpbc_background_t;
+    if (m_p.cpbc_freeze_background)
+    {
+        bool missing = false;
+        for (dit.begin(); dit.ok(); ++dit)
+        {
+            const Box valid_box = a_rhs.disjointBoxLayout()[dit];
+            FOR(idir)
+            {
+                for (SideIterator sit; sit.ok(); ++sit)
+                {
+                    if (!is_cp_face[idir][sit() == Side::Hi])
+                        continue;
+                    Box layer = adjCellBox(domain_box, idir, sit(), -1);
+                    layer &= valid_box;
+                    if (layer.isEmpty())
+                        continue;
+                    const IntVect iv = layer.smallEnd();
+                    missing |= (background.psi0.count(cpbc_background_t::key(
+                                    iv[0], iv[1])) == 0);
+                }
+            }
+        }
+        if (missing && m_time > 0.)
+        {
+            // restart: read the files of all ranks of the earlier run
+            for (int rank = 0;; ++rank)
+            {
+                std::ifstream file("cpbc_background_" + std::to_string(rank) +
+                                   ".dat");
+                if (!file.good())
+                    break;
+                int kind, i, j;
+                while (file >> kind >> i >> j)
+                {
+                    const long key = cpbc_background_t::key(i, j);
+                    if (kind == 0)
+                        for (auto &v : background.psi0[key])
+                            file >> v;
+                    else if (kind == 2)
+                        for (auto &v : background.corner[key])
+                            file >> v;
+                    else
+                        for (auto &v : background.state[key])
+                            file >> v;
+                }
+            }
+        }
+        else if (missing)
+        {
+            CPBoundaryRHS<Potential> store_background(
+                ccz4_params, m_p.cpbc_params, m_dx, m_p.sigma, potential,
+                m_p.m_azimuthal, star_center(), domain_box, is_cp_face,
+                nullptr, true);
+            for (dit.begin(); dit.ok(); ++dit)
+            {
+                const Box valid_box = a_rhs.disjointBoxLayout()[dit];
+                const FArrayBox &soln = a_soln[dit];
+                FOR(idir)
+                {
+                    for (SideIterator sit; sit.ok(); ++sit)
+                    {
+                        if (!is_cp_face[idir][sit() == Side::Hi])
+                            continue;
+                        Box layer = adjCellBox(domain_box, idir, sit(), -1);
+                        layer &= valid_box;
+                        if (layer.isEmpty())
+                            continue;
+                        FArrayBox psi0(layer, NUM_CCZ4_VARS);
+                        BoxLoops::loop(store_background, soln, psi0, layer,
+                                       disable_simd());
+                        for (BoxIterator bit(layer); bit.ok(); ++bit)
+                        {
+                            auto &entry = background.psi0[cpbc_background_t::key(
+                                bit()[0], bit()[1])];
+                            for (int c = 0; c < 6; ++c)
+                                entry[c] = psi0(bit(), c);
+                            if (psi0(bit(), NUM_CCZ4_VARS - 1) != 1.e300)
+                            {
+                                auto &corner =
+                                    background.corner[cpbc_background_t::key(
+                                        bit()[0], bit()[1])];
+                                for (int c = 0; c < NUM_CCZ4_VARS; ++c)
+                                    corner[c] = psi0(bit(), c);
+                            }
+                        }
+                        // the state also in the neighbours along the face
+                        Box grown = grow(layer, 1);
+                        grown &= soln.box();
+                        for (BoxIterator bit(grown); bit.ok(); ++bit)
+                        {
+                            auto &entry =
+                                background.state[cpbc_background_t::key(
+                                    bit()[0], bit()[1])];
+                            for (int c = 0; c < 6; ++c)
+                                entry[c] = soln(bit(), c_A11 + c);
+                            for (int c = 0; c < 3; ++c)
+                                entry[6 + c] = soln(bit(), c_shift1 + c);
+                        }
+                    }
+                }
+            }
+            std::ofstream file("cpbc_background_" + std::to_string(procID()) +
+                               ".dat");
+            file.precision(17);
+            for (const auto &e : background.psi0)
+            {
+                file << 0 << " " << (e.first / 1048576 - 4096) << " "
+                     << (e.first % 1048576 - 4096);
+                for (double v : e.second)
+                    file << " " << v;
+                file << "\n";
+            }
+            for (const auto &e : background.state)
+            {
+                file << 1 << " " << (e.first / 1048576 - 4096) << " "
+                     << (e.first % 1048576 - 4096);
+                for (double v : e.second)
+                    file << " " << v;
+                file << "\n";
+            }
+            for (const auto &e : background.corner)
+            {
+                file << 2 << " " << (e.first / 1048576 - 4096) << " "
+                     << (e.first % 1048576 - 4096);
+                for (double v : e.second)
+                    file << " " << v;
+                file << "\n";
+            }
+            // files of a previous run on more ranks would be read at a
+            // restart
+            if (procID() == 0)
+                for (int rank = numProc();; ++rank)
+                    if (std::remove(("cpbc_background_" +
+                                     std::to_string(rank) + ".dat")
+                                        .c_str()) != 0)
+                        break;
+        }
+    }
+
+    CPBoundaryRHS<Potential> boundary_rhs(
+        ccz4_params, m_p.cpbc_params, m_dx, m_p.sigma, potential,
+        m_p.m_azimuthal, star_center(), domain_box, is_cp_face,
+        m_p.cpbc_freeze_background ? &background : nullptr);
     for (dit.begin(); dit.ok(); ++dit)
     {
         const Box valid_box = a_rhs.disjointBoxLayout()[dit];

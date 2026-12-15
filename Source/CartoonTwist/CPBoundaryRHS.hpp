@@ -30,6 +30,8 @@
 // B^i variable.  Ten conditions for the ten incoming modes.
 
 #include "CCZ4CartoonTwistCore.hpp"
+#include <array>
+#include <unordered_map>
 
 namespace CartoonTwist
 {
@@ -80,6 +82,18 @@ struct cpbc_params_t
     int tangential_dissipation_shift = 2;
 };
 
+/// Values of the initial data kept per boundary cell (key: cell index):
+/// the six components of the incoming field C_ij of the A_ij condition
+/// (member psi0), and A_ij (6) and the shift (3) for the boundary dissipation.
+struct cpbc_background_t
+{
+    std::unordered_map<long, std::array<double, 6>> psi0;
+    std::unordered_map<long, std::array<double, 9>> state;
+    /// initial value of the outgoing right-hand side in the corner cells
+    std::unordered_map<long, std::array<double, NUM_CCZ4_VARS>> corner;
+    static long key(int i, int j) { return (long(i) + 4096) * 1048576 + (j + 4096); }
+};
+
 /// d_k of Gamma~^i = h^lm h^in Gamma_nlm computed from the metric
 template <class data_t, class d2_t>
 inline void d_contracted_chris3(Tensor<2, data_t, 3> &out,
@@ -121,7 +135,9 @@ inline void cpbc_rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
                       const Tensor<1, data_t, 3> &N, const double r,
                       const params_t &p, const cpbc_params_t &bp,
                       const potential_t &potential,
-                      const Tensor<1, data_t, 3> *radial = nullptr)
+                      const Tensor<1, data_t, 3> *radial = nullptr,
+                      const Tensor<2, data_t, 3> *psi0_background = nullptr,
+                      Tensor<2, data_t, 3> *psi0_out = nullptr)
 {
     using std::pow;
     using std::sqrt;
@@ -358,6 +374,19 @@ inline void cpbc_rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
                 FOR3D2(k, l) PT += q_mix[k][i] * q_mix[l][j] * T[k][l];
                 C[i][j] += bp.psi0 * PT;
             }
+        }
+        // Freezing condition: the incoming fields (constraint fields and
+        // Psi_0) keep the values they have in the initial data.  Those
+        // vanish for exact stationary data up to the static tidal field
+        // seen by a normal that is not radial, and up to the truncation
+        // error of the one-sided boundary stencils, which would otherwise
+        // act as a static source of constraint violation.
+        FOR3D2(i, j)
+        {
+            if (psi0_out != nullptr)
+                (*psi0_out)[i][j] = C[i][j];
+            if (psi0_background != nullptr)
+                C[i][j] -= (*psi0_background)[i][j];
         }
         FOR3D2(i, j)
         rhs_A[i][j] = rhs.A[i][j] - vars.lapse * vars.chi * C[i][j];
