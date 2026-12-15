@@ -32,6 +32,7 @@
 #include "CCZ4CartoonTwistCore.hpp"
 #include <array>
 #include <unordered_map>
+#include <vector>
 
 namespace CartoonTwist
 {
@@ -46,7 +47,7 @@ struct cpbc_params_t
     /// outgoing condition on all variables (needed for stability); 0: they
     /// use the same conditions as the faces
     int corner_mode = 1;
-    int corner_width = 3;
+    int corner_width = 2;
     /// 1: the longitudinal shift condition accounts for the part of the
     /// shift that is driven by the outgoing lapse wave (recommended);
     /// 0: plain outgoing condition
@@ -57,6 +58,11 @@ struct cpbc_params_t
     /// multiply the 1/r terms of the Theta and Z_i conditions
     double theta_falloff = 1.;
     double z_falloff = 1.;
+    /// factor of the kappa1 damping term of Z_i in the incoming constraint
+    /// field.  1 would match the damped evolution of Z_i in the bulk, but
+    /// it makes box-scale static gauge modes grow at a rate ~ kappa1^2
+    /// that does not converge away (Docs/cpbc/README.md); 0 by default
+    double z_damping = 0.;
     /// weights of the constraint and Psi_0 terms of the A_ij condition
     /// (1 = on; 0 = that part of A_ij keeps the bulk equation: tests only)
     double constraints = 1.;
@@ -90,7 +96,7 @@ struct cpbc_background_t
     std::unordered_map<long, std::array<double, 6>> psi0;
     std::unordered_map<long, std::array<double, 9>> state;
     /// initial value of the outgoing right-hand side in the corner cells
-    std::unordered_map<long, std::array<double, NUM_CCZ4_VARS>> corner;
+    std::unordered_map<long, std::vector<double>> corner;
     static long key(int i, int j) { return (long(i) + 4096) * 1048576 + (j + 4096); }
 };
 
@@ -267,7 +273,7 @@ inline void cpbc_rhs3(Vars3<data_t> &rhs, const Vars3<data_t> &vars,
                 }
             }
             W[i] = Mom[i] + d1.Theta[i] + dsZ[i] + bp.z_falloff * Z[i] / r -
-                   kappa1_times_lapse / vars.lapse * Z[i];
+                   bp.z_damping * kappa1_times_lapse / vars.lapse * Z[i];
         }
         data_t c_ss = W_Theta / 3.;
         FOR3D1(i) c_ss += W[i] * s_up[i];

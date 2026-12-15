@@ -297,7 +297,8 @@ def cpbc_rhs(u, d1, d2, N, r, p, parts=False):
     k1 = p['kappa1'] if p['covariantZ4'] else p['kappa1'] * v.lapse
     r_Theta = (adv(d.Theta)
                - v.lapse * (ds(d.Theta) + p['cpbc_theta_falloff'] * v.Theta / r)
-               - 0.5 * v.Theta * k1 * (4. + 2. * p['kappa2']))
+               - p.get('cpbc_theta_damping', 1.) * 0.5 * v.Theta * k1
+               * (4. + 2. * p['kappa2']))
     W_Theta = (bulk.Theta - r_Theta) / v.lapse
 
     # --- K: K - 2 Theta leaves at the lapse gauge speed
@@ -316,7 +317,7 @@ def cpbc_rhs(u, d1, d2, N, r, p, parts=False):
     # --- A_ij: bulk equation minus (derivatives of) the incoming fields
     Ham, Mom, Z, dZ = constraint_quantities(u, d1, d2, p)
     W = (Mom + d.Theta + dZ @ s_up + p['cpbc_z_falloff'] * Z / r
-         - (k1 / v.lapse) * Z)
+         - p.get('cpbc_z_damping', 0.) * (k1 / v.lapse) * Z)
     c_ss = W @ s_up + W_Theta / 3.
     w = W @ q_mix
     C = (c_ss * (np.outer(s_lo, s_lo) - 0.5 * q_lo)

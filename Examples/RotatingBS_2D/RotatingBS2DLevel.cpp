@@ -224,8 +224,12 @@ void RotatingBS2DLevel::constraintPreservingBoundaryRHS(GRLevelData &a_soln,
                         for (auto &v : background.psi0[key])
                             file >> v;
                     else if (kind == 2)
-                        for (auto &v : background.corner[key])
+                    {
+                        auto &corner = background.corner[key];
+                        corner.resize(NUM_CCZ4_VARS);
+                        for (auto &v : corner)
                             file >> v;
+                    }
                     else
                         for (auto &v : background.state[key])
                             file >> v;
@@ -266,6 +270,7 @@ void RotatingBS2DLevel::constraintPreservingBoundaryRHS(GRLevelData &a_soln,
                                 auto &corner =
                                     background.corner[cpbc_background_t::key(
                                         bit()[0], bit()[1])];
+                                corner.resize(NUM_CCZ4_VARS);
                                 for (int c = 0; c < NUM_CCZ4_VARS; ++c)
                                     corner[c] = psi0(bit(), c);
                             }

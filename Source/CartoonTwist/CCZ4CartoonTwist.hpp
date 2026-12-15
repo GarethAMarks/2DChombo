@@ -336,8 +336,12 @@ class CPBoundaryRHS
         bool near_corner = true;
         FOR(dir) near_corner &= (dist[dir] < m_cpbc_params.corner_width);
 
-        if (m_cpbc_params.corner_mode == 1 && near_corner)
+        if (m_cpbc_params.corner_mode >= 1 && near_corner)
         {
+            // corner_mode 2: chi, h_ij, lapse, shift and the scalar field
+            // keep the bulk equations, as on the faces
+            data_t bulk[NUM_CCZ4_VARS];
+            unpack(bulk, rhs);
             // Corner of two faces: the boundary right-hand side with either
             // normal is unstable there (Docs/cpbc/README.md).  Plain
             // outgoing condition on every variable along the radial
@@ -346,7 +350,7 @@ class CPBoundaryRHS
             const auto &bp = current_cell.get_box_pointers();
             const int idx = current_cell.get_in_index();
             const double s[2] = {x / r, yc / r};
-            const std::array<double, NUM_CCZ4_VARS> *bg = nullptr;
+            const std::vector<double> *bg = nullptr;
             if (m_background != nullptr && !m_store_background)
             {
                 const auto it = m_background->corner.find(
@@ -367,8 +371,15 @@ class CPBoundaryRHS
                 FOR(dir)
                 value -= s[dir] * m_deriv.template diff1<double>(
                                       a, idx, bp.m_in_stride[dir]);
+                const bool keep_bulk =
+                    m_cpbc_params.corner_mode == 2 &&
+                    (i == c_chi || (i >= c_h11 && i <= c_h33) ||
+                     i == c_lapse || (i >= c_shift1 && i <= c_shift3) ||
+                     i == c_phi || i == c_phi_Im);
                 if (m_store_background)
                     current_cell.store_vars(value, i);
+                else if (keep_bulk)
+                    current_cell.store_vars(bulk[i] + m_sigma * diss[i], i);
                 else
                     current_cell.store_vars(
                         value - (bg ? (*bg)[i] : 0.) + m_sigma * diss[i], i);

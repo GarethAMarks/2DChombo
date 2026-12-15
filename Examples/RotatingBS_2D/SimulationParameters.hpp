@@ -72,11 +72,12 @@ class SimulationParameters : public SimulationParametersBase
         // see Docs/cpbc/README.md and CPBoundaryRHS.hpp
         pp.load("cpbc_normal_mode", cpbc_params.normal_mode, 1);
         pp.load("cpbc_corner_mode", cpbc_params.corner_mode, 1);
-        pp.load("cpbc_corner_width", cpbc_params.corner_width, 3);
+        pp.load("cpbc_corner_width", cpbc_params.corner_width, 2);
         pp.load("cpbc_shift_mode", cpbc_params.shift_mode, 1);
         pp.load("cpbc_lapse_tangential", cpbc_params.lapse_tangential, 0.);
         pp.load("cpbc_theta_falloff", cpbc_params.theta_falloff, 1.);
         pp.load("cpbc_z_falloff", cpbc_params.z_falloff, 1.);
+        pp.load("cpbc_z_damping", cpbc_params.z_damping, 0.);
         pp.load("cpbc_constraints", cpbc_params.constraints, 1.);
         pp.load("cpbc_psi0", cpbc_params.psi0, 1.);
         pp.load("cpbc_sommerfeld_A", cpbc_params.sommerfeld_A, false);
