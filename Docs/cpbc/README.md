@@ -111,15 +111,27 @@ reproduce what the code does and were used to find the cures.
    static gauge modes (e-folding about 700 dx) remains; the same dissipation
    on the in-plane shift components removes it in the model
    (`cpbc_tangential_dissipation_shift 2`). It needs a corner width of at
-   least 2 (width 1 is then unstable); the default is 3.
+   least 2 (width 1 is then unstable).
 
-What is left in the noise test (64 x 32, dx = 1, noise 1e-10) is a growth
-rate of about 5e-4 per M. With extrapolation order 4, K, A_ij, Theta and
-the constraints are still at the level of the noise at t = 5000 and h_ij,
-chi drift by 1e-5 to 1e-6; with order 5 (the default, better on static
-backgrounds) the rate is the same but the amplitudes are 10 to 30 times
-larger (L2 Ham 7e-9, h_ij 7e-5 at t = 2000). The Sommerfeld boundary has no
-such growth.
+6. **Box-scale gauge mode driven by the constraint damping.** After 1 to 5
+   a growth of 5e-4 to 7e-4 per M was left at kappa1 = 0.1 (-3e-4, +7e-4,
+   +2.7e-3 for kappa1 = 0.05, 0.1, 0.2; none at kappa1 = 0). It is not grid
+   noise and does not converge away: a static gauge mode with a wavelength
+   of the size of the box (h_12 largest at the boundary), the same rate at
+   dx = 1, 0.5 and 0.25. Two sources:
+   - a term -(kappa1/alpha) Z_i in the incoming constraint field W_i, put
+     there to match the damped evolution of Z_i in the bulk. Without it the
+     face model has no growing mode (`cpbc_z_damping 0`, default);
+   - the outgoing rule in the corner cells: the rate rises with the width of
+     the patch (8e-4, 2e-3, 4.5e-3 per M for 2, 3, 6 cells at kappa1 = 0.2).
+     Width 2 is the default; width 1 is unstable with the shift dissipation,
+     and keeping the bulk equations for the metric there (`cpbc_corner_mode
+     2`) is worse.
+
+With these defaults the noise test (64 x 32, dx = 1, noise 1e-10, t = 6000)
+has A_ij decaying at kappa1 = 0.1, while h_ij still drifts at a rate that
+falls from 6e-4 to 3e-4 per M over the run; at kappa1 = 0.2 about 6e-4 per
+M is left in A_ij. The Sommerfeld boundary has no such drift.
 
 Kreiss-Oliger dissipation is required (sigma = 0 is unstable, a 1D grid mode
 of the one-sided closure).
@@ -157,7 +169,7 @@ chi, h_ij, lapse and shift at the boundary; a higher
 |---|---|---|
 | `cpbc_extrapolation_order` | 5 | points used to extrapolate into the ghost cells |
 | `cpbc_normal_mode` | 1 | 1 face normal, 0 radial direction (unstable on a box) |
-| `cpbc_corner_mode`, `cpbc_corner_width` | 1, 3 | outgoing rule in the boundary cells within this many cells of a corner |
+| `cpbc_corner_mode`, `cpbc_corner_width` | 1, 2 | outgoing rule in the boundary cells within this many cells of a corner |
 | `cpbc_tangential_dissipation` | 0.6 | c of the boundary dissipation of A_ij |
 | `cpbc_tangential_dissipation_shift` | 2 | also on the shift: 0 no, 1 all, 2 in-plane components |
 | `cpbc_freeze_background` | 1 | freezing condition (section 3b) |
@@ -165,6 +177,7 @@ chi, h_ij, lapse and shift at the boundary; a higher
 | `cpbc_shift_mode` | 1 | lapse-driven part in the shift condition |
 | `cpbc_lapse_tangential` | 0 | tangential Laplacian in the K condition |
 | `cpbc_theta_falloff`, `cpbc_z_falloff` | 1 | factors of the 1/r terms |
+| `cpbc_z_damping` | 0 | factor of the kappa1 Z_i term in the A_ij condition (section 3, item 6) |
 | `cpbc_matter_speed` | 1 | speed of the outgoing condition on Pi |
 | `cpbc_constraints`, `cpbc_psi0`, `cpbc_sommerfeld_A`, `cpbc_debug_A_mix` | 1, 1, 0, 0 | switches for tests |
 | `cpbc_allow_refined_boundary` | 0 | allow refined levels to touch the boundary (untested) |
