@@ -53,6 +53,16 @@ class SimulationParameters : public SimulationParametersBase
             tag_radii.resize(max_level);
             pp.load("tag_radii", tag_radii, max_level);
         }
+        // optional second set of radii, used from tag_switch_time on (needs a
+        // nonzero regrid_interval for level 0, e.g. a divisor of the switch
+        // step): e.g. resolve a wide star early, only its core after collapse
+        tag_radii_late.clear();
+        pp.load("tag_switch_time", tag_switch_time, -1.);
+        if (pp.contains("tag_radii_late"))
+        {
+            tag_radii_late.resize(max_level);
+            pp.load("tag_radii_late", tag_radii_late, max_level);
+        }
         // levels l >= tag_chi_from_level are only refined where
         // chi < tag_chi_max (e.g. around a forming black hole; set a nonzero
         // regrid_interval for level tag_chi_from_level - 1)
@@ -85,6 +95,8 @@ class SimulationParameters : public SimulationParametersBase
     Potential::params_t potential_params;
     double tag_radius;
     std::vector<double> tag_radii;
+    std::vector<double> tag_radii_late;
+    double tag_switch_time;
     int tag_chi_from_level;
     double tag_chi_max;
     bool zero_twist;

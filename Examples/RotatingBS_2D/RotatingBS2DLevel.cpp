@@ -150,10 +150,13 @@ void RotatingBS2DLevel::computeTaggingCriterion(FArrayBox &tagging_criterion,
                                                 const double a_maximum)
 {
     // level l covers r < tag_radius / 2^l, or r < tag_radii[l] if given
-    const double R0 =
-        (m_level < (int)m_p.tag_radii.size())
-            ? m_p.tag_radii[m_level] * pow(2., m_level)
-            : m_p.tag_radius;
+    // (tag_radii_late from tag_switch_time on)
+    const bool late = m_p.tag_switch_time >= 0. && !m_p.tag_radii_late.empty() &&
+                      m_time >= m_p.tag_switch_time - 1e-8;
+    const std::vector<double> &radii = late ? m_p.tag_radii_late : m_p.tag_radii;
+    const double R0 = (m_level < (int)radii.size())
+                          ? radii[m_level] * pow(2., m_level)
+                          : m_p.tag_radius;
     // levels >= tag_chi_from_level only where chi < tag_chi_max
     const double chi_max =
         (m_level >= m_p.tag_chi_from_level) ? m_p.tag_chi_max : 1e30;
