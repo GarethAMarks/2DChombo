@@ -196,6 +196,15 @@ maxima of the main variables to the diagnostics file.
 
 ## 6. Results (stock Chombo, cloud, December 2026)
 
+The tables below are from commit adfd1d7, before `cpbc_z_damping = 0` and
+`cpbc_corner_width = 2` became the defaults (section 3, item 6). With the
+current defaults: Kerr a = 0.9 (box 64, dx 1/32, t = 200) dA -0.14 %, dJ
+-0.66 %, momentum constraint near the boundary 3e-7; stationary star L2 Theta
+5.7e-8, L2 Ham 3.0e-8; pulses at t = 200: lapse L2 Ham 8.4e-10, max K 1.0e-9;
+Theta 8.4e-8, 1.6e-8; momentum L2 Ham 4.5e-9, max A_ij 7.4e-8; gravitational
+wave max A_ij 7.3e-10. Noise test to t = 6000 at kappa1 = 0.1: A_ij decays,
+h_ij drifts at 3.5e-4 per M and falling.
+
 Flat space, 128 x 64 cells, dx = 0.5, Gaussian pulses of amplitude 1e-3 and
 width 3 at the centre, values at t = 200 (Sommerfeld / this boundary):
 
